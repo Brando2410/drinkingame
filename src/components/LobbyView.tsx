@@ -67,7 +67,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const allReady = players.length >= 2 && players.every(p => p.isReady || p.isHost);
 
   return (
-    <div className="w-full max-w-md mx-auto flex flex-col gap-4 p-4 z-10 my-auto">
+    <div className="w-full max-w-md mx-auto flex flex-col gap-4 p-4 py-6 pb-20 z-10 overflow-y-auto">
       
       {/* Lobby Room Header */}
       <div className="bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
@@ -184,7 +184,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Players List Grid */}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
           {players.map(p => (
             <div
               key={p.id}

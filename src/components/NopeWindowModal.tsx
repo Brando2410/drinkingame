@@ -130,10 +130,9 @@ export const NopeWindowModal: React.FC<NopeWindowModalProps> = ({
           {nopeCard && (
             <button
               onClick={() => {
-                playErrorSound();
                 onPlayNope(nopeCard.id);
               }}
-              className="w-full py-3 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/30 touch-btn flex items-center justify-center gap-1.5 border border-red-400/40"
+              className="w-full py-3 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/30 touch-btn flex items-center justify-center gap-1.5 border border-red-400/40 cursor-pointer"
             >
               <Ban size={16} />
               <span>{lang === 'ITA' ? 'NOPE!' : 'NOPE!'}</span>

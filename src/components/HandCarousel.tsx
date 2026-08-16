@@ -3,7 +3,7 @@ import { Card, CardCategory, CardType } from '../types/game';
 import { Language, translations, getCardTranslation } from '../lib/i18n';
 import { CardComponent } from './CardComponent';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Clock } from 'lucide-react';
 import { playCardPlaySound, playErrorSound } from '../lib/sound';
 
 interface HandCarouselProps {
@@ -15,6 +15,12 @@ interface HandCarouselProps {
   truceActive?: boolean;
   lang?: Language;
   last3PlayedCards?: Card[];
+  defusingInfo?: {
+    isDefusing: boolean;
+    defusingPlayerName?: string;
+    isLocalPlayer: boolean;
+    expiresAt?: number;
+  };
 }
 
 interface CardGroup {
@@ -57,11 +63,30 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
   disabled,
   truceActive,
   lang = 'EN',
-  last3PlayedCards = []
+  last3PlayedCards = [],
+  defusingInfo
 }) => {
   const t = translations[lang] || translations.EN;
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [playingCardType, setPlayingCardType] = useState<string | null>(null);
+  const [centerDragY, setCenterDragY] = useState(0);
+  const [defuseTimerSeconds, setDefuseTimerSeconds] = useState<number>(10);
+
+  useEffect(() => {
+    if (!defusingInfo?.isDefusing) return;
+
+    const updateSeconds = () => {
+      if (defusingInfo.expiresAt) {
+        setDefuseTimerSeconds(Math.max(0, Math.ceil((defusingInfo.expiresAt - Date.now()) / 1000)));
+      } else {
+        setDefuseTimerSeconds(10);
+      }
+    };
+
+    updateSeconds();
+    const interval = setInterval(updateSeconds, 500);
+    return () => clearInterval(interval);
+  }, [defusingInfo?.isDefusing, defusingInfo?.expiresAt]);
 
   const rollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -123,7 +148,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
     };
   }, []);
 
-  // Sequential film-reel rolling animation through all intermediate cards
+  // Smooth sequential film-reel roll through intermediate cards
   const animateToTargetIndex = (targetIdx: number) => {
     if (rollTimerRef.current) {
       clearInterval(rollTimerRef.current);
@@ -134,13 +159,11 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
     
     if (target === selectedIndex) return;
 
-    // Single step move: update immediately
     if (Math.abs(target - selectedIndex) <= 1) {
       setSelectedIndex(target);
       return;
     }
 
-    // Multi-step film reel roll: step through every intermediate card sequentially
     const direction = target > selectedIndex ? 1 : -1;
     let current = selectedIndex;
 
@@ -154,7 +177,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
           rollTimerRef.current = null;
         }
       }
-    }, 60); // 60ms interval per intermediate card for realistic film reel scrolling
+    }, 50);
   };
 
   const handleCardSwipeUp = (group: CardGroup) => {
@@ -169,17 +192,101 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
     setTimeout(() => {
       onPlayCard([group.allIds[0]]);
       setPlayingCardType(null);
+      setCenterDragY(0);
     }, 650);
   };
 
   const centerGroup = groupedCards[selectedIndex];
   const isCenterPlayable = centerGroup && isCurrentTurn && !disabled && isCardPlayableDuringTurn(centerGroup.card, truceActive);
 
+  // Native Pointer Event Gesture System for strict gesture routing (Horizontal Carousel vs Vertical Play)
+  const isPointerDownRef = useRef(false);
+  const pointerStartXRef = useRef(0);
+  const pointerStartYRef = useRef(0);
+  const pointerStartIdxRef = useRef(0);
+  const gestureModeRef = useRef<'UNDECIDED' | 'HORIZONTAL' | 'VERTICAL'>('UNDECIDED');
+  const lastStepTimeRef = useRef(0);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    isPointerDownRef.current = true;
+    pointerStartXRef.current = e.clientX;
+    pointerStartYRef.current = e.clientY;
+    pointerStartIdxRef.current = selectedIndex;
+    gestureModeRef.current = 'UNDECIDED';
+    lastStepTimeRef.current = Date.now();
+    setCenterDragY(0);
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPointerDownRef.current) return;
+
+    const deltaX = e.clientX - pointerStartXRef.current;
+    const deltaY = e.clientY - pointerStartYRef.current;
+    const dist = Math.hypot(deltaX, deltaY);
+
+    // Determine gesture direction once movement exceeds 8px
+    if (gestureModeRef.current === 'UNDECIDED') {
+      if (dist > 8) {
+        if (Math.abs(deltaY) > Math.abs(deltaX) * 1.2 && deltaY < 0 && isCenterPlayable) {
+          gestureModeRef.current = 'VERTICAL';
+        } else {
+          gestureModeRef.current = 'HORIZONTAL';
+        }
+      }
+    }
+
+    if (gestureModeRef.current === 'HORIZONTAL') {
+      const now = Date.now();
+      // Throttle step speed to a max of 1 card every 65ms
+      if (now - lastStepTimeRef.current >= 65) {
+        const STEP_PX = 45; // 45px displacement per card step
+        const steps = Math.trunc(-deltaX / STEP_PX);
+
+        if (steps !== 0) {
+          const stepDir = Math.sign(steps);
+          setSelectedIndex(prev => {
+            const next = Math.max(0, Math.min(groupedCards.length - 1, prev + stepDir));
+            return next;
+          });
+          pointerStartXRef.current -= stepDir * STEP_PX;
+          lastStepTimeRef.current = now;
+        }
+      }
+    } else if (gestureModeRef.current === 'VERTICAL') {
+      // Live feedback visual drag for center card during vertical swipe up
+      const clampedY = Math.min(0, Math.max(-180, deltaY));
+      setCenterDragY(clampedY);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isPointerDownRef.current) {
+      const deltaY = e.clientY - pointerStartYRef.current;
+
+      if (gestureModeRef.current === 'VERTICAL' && deltaY < -45 && centerGroup) {
+        handleCardSwipeUp(centerGroup);
+      } else {
+        setCenterDragY(0);
+      }
+
+      isPointerDownRef.current = false;
+      gestureModeRef.current = 'UNDECIDED';
+
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  };
+
   return (
-    <div className="w-full flex flex-col items-center gap-1 pb-2 px-2 z-30 relative overflow-visible select-none">
+    <div className="w-full flex flex-col items-center gap-1 pb-2 px-0 z-30 relative overflow-visible select-none shrink-0 min-h-[30vh]">
       
       {/* 3 Standalone Bubbles Stack Container */}
-      <div className="w-full max-w-sm h-[88px] max-h-[88px] pt-1 pb-0.5 flex flex-col justify-end items-center gap-1 overflow-hidden relative z-20">
+      <div className="w-full max-w-sm h-[88px] max-h-[88px] pt-1 pb-0.5 flex flex-col justify-end items-center gap-1 overflow-hidden relative z-20 px-2">
         <AnimatePresence mode="popLayout" initial={false}>
           {/* Upper Action Log Bubbles */}
           {(isCurrentTurn && !disabled ? last3PlayedCards.slice(0, 2) : last3PlayedCards.slice(0, 3)).slice().reverse().map((card, idx, arr) => (
@@ -195,26 +302,95 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
               transition={{ type: 'spring', stiffness: 350, damping: 26 }}
               className="flex items-center justify-center gap-1 text-[11px] text-slate-200 tracking-wide truncate px-3 py-1 rounded-full bg-dark-900/90 border border-slate-800/90 shadow-md backdrop-blur-sm max-w-full shrink-0"
             >
-              <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
-                {card.playedByPlayerName || 'Player'}
-              </span>
-              <span className="text-slate-400 text-[10px] mx-0.5">{lang === 'ITA' ? 'ha giocato' : 'played'}</span>
-              <span className="text-white font-black">
-                {getCardTranslation(card.type, lang)?.title || card.title}
-              </span>
-              {card.targetPlayerName && (
-                <span className="text-slate-400 text-[10px] ml-0.5">
-                  ({lang === 'ITA' ? 'su' : 'targeting'}{' '}
+              {card.customLogText === 'drew a card' || card.customLogText === 'draw' ? (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-slate-400 text-[10px] mx-0.5">
+                    {lang === 'ITA' ? 'ha pescato' : 'draw'}
+                  </span>
+                </>
+              ) : card.type === 'NOPE' || card.customLogText === 'noped' || card.customLogText === 'noped_nope' ? (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-rose-400 font-bold text-[10px] mx-0.5">
+                    {lang === 'ITA' ? 'ha annullato' : 'noped'}
+                  </span>
+                  <span className="text-white font-black">
+                    {card.targetPlayerName === 'NOPE'
+                      ? (lang === 'ITA' ? 'il NOPE' : 'NOPE')
+                      : (card.targetPlayerName || (getCardTranslation('NOPE', lang)?.title || 'Nope!'))}
+                  </span>
+                </>
+              ) : card.type === 'FAVOR' && card.targetPlayerName ? (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-slate-400 text-[10px] mx-0.5">
+                    {lang === 'ITA' ? 'ha chiesto un favore a' : 'asked a favor to'}
+                  </span>
                   <span className={playerTextColorMap[card.targetAvatarColor || 'cyan'] || 'text-cyan-400 font-extrabold'}>
                     {card.targetPlayerName}
-                  </span>)
-                </span>
+                  </span>
+                </>
+              ) : (card.type === 'ATTACK' || card.type === 'TARGETED_ATTACK' || card.type === 'PERSONAL_ATTACK') && card.targetPlayerName ? (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-rose-400 font-bold text-[10px] mx-0.5">
+                    {lang === 'ITA' ? 'ha attaccato' : 'attacked'}
+                  </span>
+                  <span className={playerTextColorMap[card.targetAvatarColor || 'cyan'] || 'text-cyan-400 font-extrabold'}>
+                    {card.targetPlayerName}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-slate-400 text-[10px] mx-0.5">{lang === 'ITA' ? 'ha giocato' : 'played'}</span>
+                  <span className="text-white font-black">
+                    {getCardTranslation(card.type, lang)?.title || card.title}
+                  </span>
+                  {card.targetPlayerName && (
+                    <span className="text-slate-400 text-[10px] ml-0.5">
+                      ({lang === 'ITA' ? 'su' : 'targeting'}{' '}
+                      <span className={playerTextColorMap[card.targetAvatarColor || 'cyan'] || 'text-cyan-400 font-extrabold'}>
+                        {card.targetPlayerName}
+                      </span>)
+                    </span>
+                  )}
+                </>
               )}
             </motion.div>
           ))}
-
           {/* Bottom Standalone Hint Text (Pure text & icon with no background or border) */}
-          {isCurrentTurn && !disabled && (
+          {defusingInfo?.isDefusing ? (
+            <motion.div
+              key="defusing_hint_bubble"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -14 }}
+              className="flex items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-center text-rose-400 animate-pulse drop-shadow-md shrink-0"
+            >
+              <Clock size={14} className="text-rose-400 shrink-0 animate-spin" />
+              <span>
+                {defusingInfo.isLocalPlayer
+                  ? (lang === 'ITA' 
+                      ? `Stai reinserendo la Bomba nel mazzo (${defuseTimerSeconds}s)...` 
+                      : `Re-inserting Bomb into deck (${defuseTimerSeconds}s)...`)
+                  : (lang === 'ITA' 
+                      ? `${defusingInfo.defusingPlayerName || 'Giocatore'} sta reinserendo la Bomba nel mazzo (${defuseTimerSeconds}s)...` 
+                      : `${defusingInfo.defusingPlayerName || 'Player'} is re-inserting Bomb into deck (${defuseTimerSeconds}s)...`)}
+              </span>
+            </motion.div>
+          ) : isCurrentTurn && !disabled && (
             <motion.div
               key="swipe_hint_bubble"
               initial={{ opacity: 0, y: 14 }}
@@ -235,40 +411,20 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Fan Cards Container with Sequential Reel Roll */}
-      <div className="w-full max-w-md sm:max-w-xl h-60 relative flex items-center justify-center px-4">
+      {/* Fan Cards Container with Pointer Gesture Capture */}
+      <div className="w-full h-60 relative flex items-center justify-center px-0">
 
         {groupedCards.length === 0 ? (
           <div className="w-full text-center py-6 text-slate-500 text-xs italic font-medium">
             {lang === 'ITA' ? 'La tua mano è vuota.' : 'Your hand is currently empty.'}
           </div>
         ) : (
-          <motion.div
-            onPanEnd={(_, info) => {
-              const offsetX = info.offset.x;
-              const velocityX = info.velocity.x;
-              
-              // Film reel momentum calculation
-              const momentum = -offsetX * 0.85 - velocityX * 0.22;
-              const step = Math.round(momentum / 40);
-
-              if (step !== 0) {
-                animateToTargetIndex(selectedIndex + step);
-              }
-            }}
-            onClick={(e) => {
-              // Tap left/right side of container to shift 1 position
-              const rect = e.currentTarget.getBoundingClientRect();
-              const clickX = e.clientX - rect.left;
-              const containerWidth = rect.width;
-
-              if (clickX < containerWidth * 0.38) {
-                setSelectedIndex(prev => Math.max(0, prev - 1));
-              } else if (clickX > containerWidth * 0.62) {
-                setSelectedIndex(prev => Math.min(groupedCards.length - 1, prev + 1));
-              }
-            }}
-            className="relative w-full h-full flex items-center justify-center touch-pan-x cursor-pointer"
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="relative w-full h-full flex items-center justify-center touch-none select-none cursor-pointer"
           >
             {groupedCards.map((group, idx) => {
               const diff = idx - selectedIndex;
@@ -276,10 +432,10 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
               const isPlaying = playingCardType === group.card.type;
               const canSwipeUp = isCenter && isCurrentTurn && !disabled && isCardPlayableDuringTurn(group.card, truceActive);
 
-              // Fan geometry transforms
+              // Fan geometry transforms (center card resting y = 0)
               const rotation = diff * 7.5; // Fan rotation angle (center card = 0deg vertical)
               const xTranslate = diff * 50; // Horizontal spacing overlap
-              const yTranslate = Math.abs(diff) * 12; // Arch curve (center card = 0)
+              const yTranslate = isCenter ? centerDragY : Math.abs(diff) * 12; // Arch curve + live vertical drag offset for center
               const scale = isCenter ? 1.06 : Math.max(0.75, 0.9 - Math.abs(diff) * 0.05);
               const zIndex = 30 - Math.abs(diff);
               const opacity = Math.abs(diff) > 4 ? 0 : Math.abs(diff) > 2 ? 0.45 : 1;
@@ -298,25 +454,6 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                       ? { duration: 0.60, ease: [0.25, 0.1, 0.25, 1] }
                       : { duration: 0.16, ease: 'easeOut' }
                   }
-                  drag={canSwipeUp && !isPlaying ? "y" : false}
-                  dragDirectionLock={true}
-                  dragSnapToOrigin={true}
-                  dragConstraints={{ top: -260, bottom: 0 }}
-                  dragElastic={{ top: 0.04, bottom: 0 }}
-                  dragMomentum={false}
-                  onDragEnd={(_, info) => {
-                    if (canSwipeUp && (info.offset.y < -22 || info.velocity.y < -120)) {
-                      handleCardSwipeUp(group);
-                    }
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (idx < selectedIndex) {
-                      setSelectedIndex(prev => Math.max(0, prev - 1));
-                    } else if (idx > selectedIndex) {
-                      setSelectedIndex(prev => Math.min(groupedCards.length - 1, prev + 1));
-                    }
-                  }}
                   className={`absolute w-36 origin-bottom shrink-0 ${
                     isCenter
                       ? (canSwipeUp ? 'cursor-grab active:cursor-grabbing z-30' : 'cursor-default z-30')
@@ -334,7 +471,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                 </motion.div>
               );
             })}
-          </motion.div>
+          </div>
         )}
 
       </div>

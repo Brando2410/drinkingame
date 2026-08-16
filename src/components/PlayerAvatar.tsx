@@ -31,8 +31,8 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
         onClick ? 'cursor-pointer' : ''
       } ${
         isSelected ? 'ring-2 ring-rose-500 bg-rose-500/10 scale-105 shadow-xl shadow-rose-500/20' :
-        isYourTurn ? 'ring-2 ring-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/25 border border-amber-400/50' :
-        isOpponentTurn ? 'ring-2 ring-cyan-400 bg-dark-900 shadow-lg shadow-cyan-500/20' :
+        isYourTurn ? 'ring-2 ring-amber-400 bg-amber-500/20 scale-105 shadow-xl shadow-amber-400/30 border border-amber-400/80 animate-pulse' :
+        isOpponentTurn ? 'ring-2 ring-cyan-400 bg-cyan-500/15 scale-105 shadow-xl shadow-cyan-400/30 border border-cyan-400/80' :
         'bg-dark-900/90 border border-slate-800'
       } ${!player.isAlive ? 'opacity-40 grayscale' : ''}`}
       style={{ width: '92px', minWidth: '92px' }}

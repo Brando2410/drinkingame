@@ -18,6 +18,7 @@ import {
   handlePlayNope,
   handleResolveNopeWindow,
   handleQuitGame,
+  clearReceivedFavorCard,
   processBotTurn
 } from './lib/gameStateManager';
 import { realtime, NetworkMessage } from './lib/realtime';
@@ -128,13 +129,39 @@ export function App() {
     return () => clearTimeout(timer);
   }, [gameState]);
 
+  // Automatic Defuse Window Countdown Resolver (10s auto-insert fallback)
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'DEFUSING' || !gameState.defusingState) return;
+
+    const delayMs = gameState.defusingState.expiresAt 
+      ? Math.max(100, gameState.defusingState.expiresAt - Date.now())
+      : 10000;
+
+    const timer = setTimeout(() => {
+      setGameState(prev => {
+        if (!prev || prev.phase !== 'DEFUSING' || !prev.defusingState) return prev;
+        const randomPos = Math.floor(Math.random() * (prev.drawPile.length + 1));
+        return handleDefuseKitten(prev, prev.defusingState.playerId, randomPos);
+      });
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [gameState?.phase, gameState?.defusingState?.expiresAt, gameState?.defusingState?.playerId]);
+
   // Automatic Nope Window Countdown Resolver
   useEffect(() => {
     if (!gameState || gameState.phase !== 'NOPE_WINDOW' || !gameState.nopeState) return;
 
+    const delayMs = gameState.nopeState.expiresAt 
+      ? Math.max(100, gameState.nopeState.expiresAt - Date.now())
+      : 4500;
+
     const timer = setTimeout(() => {
-      setGameState(prev => prev ? handleResolveNopeWindow(prev) : prev);
-    }, 4500);
+      setGameState(prev => {
+        if (!prev || prev.phase !== 'NOPE_WINDOW' || !prev.nopeState) return prev;
+        return handleResolveNopeWindow(prev);
+      });
+    }, delayMs);
 
     return () => clearTimeout(timer);
   }, [gameState?.phase, gameState?.nopeState?.expiresAt, gameState?.nopeState?.nopesCount]);
@@ -291,6 +318,11 @@ export function App() {
     setGameState(prev => prev ? handleCloseTreasuryModal(prev) : prev);
   };
 
+  const handleClearReceivedFavorSubmit = () => {
+    if (!gameState) return;
+    setGameState(prev => prev ? clearReceivedFavorCard(prev, localPlayer.id) : prev);
+  };
+
   const handlePlayNopeSubmit = (nopeCardId: string) => {
     if (!gameState) return;
     setGameState(prev => prev ? handlePlayNope(prev, localPlayer.id, nopeCardId) : prev);
@@ -320,7 +352,7 @@ export function App() {
   // Screen 1: Main Menu
   if (!gameState) {
     return (
-      <div className="w-full min-h-screen flex flex-col justify-between items-center bg-dark-950 text-white relative overflow-hidden p-4">
+      <div className="w-full min-h-screen flex flex-col justify-between items-center bg-dark-950 text-white relative overflow-y-auto p-4">
         
         {/* Glowing Background Orbs */}
         <div className="absolute top-1/4 -left-20 w-80 h-80 rounded-full bg-brand-600/20 blur-3xl pointer-events-none" />
@@ -477,7 +509,7 @@ export function App() {
   // Screen 2: Lobby Room Screen
   if (gameState.phase === 'LOBBY') {
     return (
-      <div className="w-full min-h-screen flex flex-col bg-dark-950 text-white relative">
+      <div className="w-full min-h-screen flex flex-col bg-dark-950 text-white relative overflow-y-auto">
         <LobbyView
           lang={lang}
           player={localPlayer}
@@ -519,6 +551,7 @@ export function App() {
         onPassNope={handlePassNopeSubmit}
         onPlayAgain={handleLeaveLobbyExplicit}
         onQuitGame={handleQuitGameSubmit}
+        onClearReceivedFavor={handleClearReceivedFavorSubmit}
       />
 
       {/* Game Paused Overlay */}

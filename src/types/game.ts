@@ -43,6 +43,7 @@ export interface Card {
   playedByAvatarColor?: string;
   targetPlayerName?: string;
   targetAvatarColor?: string;
+  customLogText?: string;
 }
 
 export interface DeckPreset {
@@ -90,6 +91,12 @@ export interface GameLog {
   timestamp: string;
   message: string;
   type: 'action' | 'kitten' | 'defuse' | 'drink' | 'system';
+  playerName?: string;
+  playerAvatarColor?: string;
+  actionVerb?: string;
+  cardTitle?: string;
+  targetPlayerName?: string;
+  targetAvatarColor?: string;
 }
 
 export interface GameLobby {
@@ -121,6 +128,7 @@ export interface GameState {
   defusingState: {
     playerId: string;
     kittenCard: Card;
+    expiresAt?: number;
   } | null;
   seeFutureCards: Card[] | null;
   alterFutureCards: Card[] | null;

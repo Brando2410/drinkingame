@@ -19,6 +19,7 @@ import { PartyRulesModal } from './PartyRulesModal';
 import { DiscardPileModal } from './DiscardPileModal';
 import { NopeWindowModal } from './NopeWindowModal';
 import { KittenTreasuryModal } from './KittenTreasuryModal';
+import { ExplosionVideoModal } from './ExplosionVideoModal';
 import { Layers, Flame, LogOut, Shield } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { triggerVibration, VIBRATION_PATTERNS } from '../lib/vibration';
@@ -41,6 +42,7 @@ interface GameBoardProps {
   onPassNope: () => void;
   onPlayAgain: () => void;
   onQuitGame: () => void;
+  onClearReceivedFavor?: () => void;
 }
 
 const avatarColorGradients: Record<string, string> = {
@@ -69,7 +71,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onPlayNope,
   onPassNope,
   onPlayAgain,
-  onQuitGame
+  onQuitGame,
+  onClearReceivedFavor
 }) => {
   const t = translations[lang];
   const [showLogsModal, setShowLogsModal] = useState(false);
@@ -101,6 +104,37 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const prevNopeCountRef = useRef<number>(gameState.nopeState?.nopesCount || 0);
   const prevTreasuryCardKeyRef = useRef<string | null>(null);
   const prevFavorCardKeyRef = useRef<string | null>(null);
+
+  // Explosion Video Modal State
+  const [showExplosionVideo, setShowExplosionVideo] = useState<{ playerName: string } | null>(null);
+  const prevAlivePlayerIdsRef = useRef<string[]>(gameState.players.filter(p => p.isAlive).map(p => p.id));
+
+  // Trigger Explosion Video Modal when ANY player (local, opponent, or bot) is eliminated
+  useEffect(() => {
+    if (!gameState) return;
+    const currentAliveIds = gameState.players.filter(p => p.isAlive).map(p => p.id);
+
+    if (prevAlivePlayerIdsRef.current.length > 0 && prevAlivePlayerIdsRef.current.length > currentAliveIds.length) {
+      const eliminatedId = prevAlivePlayerIdsRef.current.find(id => !currentAliveIds.includes(id));
+      const eliminatedPlayer = gameState.players.find(p => p.id === eliminatedId);
+      if (eliminatedPlayer) {
+        setShowExplosionVideo({ playerName: eliminatedPlayer.name });
+      }
+    }
+
+    prevAlivePlayerIdsRef.current = currentAliveIds;
+  }, [gameState.players]);
+
+  const avatarContainerRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll avatar container to keep current turn player smoothly framed and in view
+  useEffect(() => {
+    if (!gameState) return;
+    const activeAvatarEl = document.getElementById(`player_avatar_${gameState.currentTurnPlayerId}`);
+    if (activeAvatarEl && avatarContainerRef.current) {
+      activeAvatarEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [gameState.currentTurnPlayerId]);
 
   // Trigger Haptic Vibration when turn starts or Exploding Kitten is drawn
   useEffect(() => {
@@ -138,15 +172,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     prevDrawPileLengthRef.current = currentLength;
   }, [gameState.drawPile.length]);
 
-  // 2. Audio Trigger: Play Error Sound when ANY player (local, opponent, or bot) plays NOPE!
-  useEffect(() => {
-    if (!gameState) return;
-    const currentNopes = gameState.nopeState?.nopesCount || 0;
-    if (currentNopes > prevNopeCountRef.current) {
-      playErrorSound();
-    }
-    prevNopeCountRef.current = currentNopes;
-  }, [gameState.nopeState?.nopesCount]);
+
 
   // 3. Audio Trigger: Play Card Acquired Level Up Sound ONLY for the local player receiving a card via Treasury or Favor/Gift
   useEffect(() => {
@@ -185,8 +211,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     } else if (playedByOther) {
       if (topDiscard.type === 'ATTACK' || topDiscard.type === 'TARGETED_ATTACK' || topDiscard.type === 'PERSONAL_ATTACK') {
         playAttackSound();
-      } else if (topDiscard.type === 'NOPE') {
-        playErrorSound();
       } else {
         playCardPlaySound();
       }
@@ -215,25 +239,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   const topDiscardCard = gameState.discardPile[0];
 
-  // Reorder players so the player currently in turn is always positioned at the far left (index 0)
+  // Stable Avatar Ordering: Alive players stay in fixed initial order, dead players move to the end!
   const orderedPlayers = useMemo(() => {
-    const currentTurnIdx = gameState.players.findIndex(p => p.id === gameState.currentTurnPlayerId);
-    if (currentTurnIdx === -1) return gameState.players;
-
-    const currentTurnPlayer = gameState.players[currentTurnIdx];
-    const remaining = gameState.players.filter(p => p.id !== gameState.currentTurnPlayerId);
-
-    return [currentTurnPlayer, ...remaining];
-  }, [gameState.players, gameState.currentTurnPlayerId]);
+    const alivePlayers = gameState.players.filter(p => p.isAlive);
+    const deadPlayers = gameState.players.filter(p => !p.isAlive);
+    return [...alivePlayers, ...deadPlayers];
+  }, [gameState.players]);
 
   const executePlayCard = (cardIds: string[], targetId?: string) => {
     const playedCard = localPlayer?.hand.find(c => cardIds.includes(c.id));
-    if (playedCard) {
-      setFlyingCard({ type: 'play', card: playedCard, key: `play_${Date.now()}` });
-      setTimeout(() => setFlyingCard(null), 550);
-      if (playedCard.type === 'SHUFFLE') {
-        playShuffleSound();
-      }
+    if (playedCard && playedCard.type === 'SHUFFLE') {
+      playShuffleSound();
     }
     onPlayCard(cardIds, targetId);
   };
@@ -251,9 +267,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     if (playedCard.type === 'TARGETED_ATTACK' || playedCard.type === 'FAVOR') {
       const eligibleTargets = playedCard.type === 'TARGETED_ATTACK'
         ? gameState.players.filter(p => p.isAlive)
-        : gameState.players.filter(p => p.id !== localPlayerId && p.isAlive);
+        : gameState.players.filter(p => p.id !== localPlayerId && p.isAlive && p.hand.length > 0);
 
-      if (eligibleTargets.length > 0) {
+      if (eligibleTargets.length === 1) {
+        executePlayCard(cardIds, eligibleTargets[0].id);
+        return;
+      }
+
+      if (eligibleTargets.length > 1) {
         setPendingTargetCard({ cardIds, cardType: playedCard.type });
         return;
       }
@@ -274,7 +295,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const topCard = gameState.drawPile[0];
     setFlyingCard({ type: 'draw', card: topCard, key: `draw_${Date.now()}` });
     onDrawCard();
-    setTimeout(() => setFlyingCard(null), 650);
+    setTimeout(() => setFlyingCard(null), 1150);
   };
 
   const currentFavorKey = gameState.receivedFavorCard 
@@ -289,7 +310,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   if (!localPlayer) return null;
 
   return (
-    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px]">
+    <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px] select-none">
       
       {/* Flying Animated Card Transition (Draw / Local Play / Opponent Play) */}
       <AnimatePresence>
@@ -311,7 +332,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 : { x: -75, y: -30, scale: 0.85, rotate: -15, opacity: 1 }
             }
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
             className={`fixed z-50 pointer-events-none top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-2xl ${
               flyingCard.type === 'opponentPlay' ? 'ring-4 ring-cyan-400/80 rounded-2xl shadow-cyan-500/50' : ''
             }`}
@@ -342,13 +363,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      {/* All Players Carousel (Active Turn Player Animated to Far Left) */}
-      <div className="w-full max-w-md px-3 pt-2 z-10">
-        <div className="flex items-center gap-3 overflow-x-auto pt-5 pb-3 px-1 no-scrollbar">
+      {/* All Players Row (Stable Fixed Order, Active Turn Player Framed & Auto-scrolled) */}
+      <div className="w-full max-w-md px-3 pt-1 shrink-0 z-10">
+        <div ref={avatarContainerRef} className="flex items-center gap-3 overflow-x-auto pt-3 pb-1 px-1 no-scrollbar scroll-smooth">
           <AnimatePresence mode="popLayout">
             {orderedPlayers.map(p => (
               <motion.div
                 key={p.id}
+                id={`player_avatar_${p.id}`}
                 layout
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -368,7 +390,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       </div>
 
       {/* Center Poker Table Area */}
-      <div className="w-full max-w-md my-auto px-4 py-4 flex items-center justify-around z-10">
+      <div className="w-full max-w-md my-auto px-4 py-1 flex items-center justify-around shrink-0 z-10">
         
         {/* Discard Pile (Left Side - Clickable to view played cards history) */}
         <div className="flex flex-col items-center gap-2">
@@ -453,11 +475,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         disabled={!localPlayer.isAlive || gameState.phase !== 'PLAYING'}
         truceActive={gameState.truceState?.active}
         last3PlayedCards={gameState.discardPile.slice(0, 3)}
+        defusingInfo={gameState.phase === 'DEFUSING' && gameState.defusingState ? {
+          isDefusing: true,
+          defusingPlayerName: gameState.players.find(p => p.id === gameState.defusingState?.playerId)?.name,
+          isLocalPlayer: gameState.defusingState.playerId === localPlayerId,
+          expiresAt: gameState.defusingState.expiresAt
+        } : undefined}
       />
 
       {/* Reworked Action Log Modal */}
       <ActionLog
-        logs={gameState.logs}
+        lang={lang}
+        discardPile={gameState.discardPile}
         isOpen={showLogsModal}
         onClose={() => setShowLogsModal(false)}
       />
@@ -510,7 +539,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           opponents={
             pendingTargetCard.cardType === 'TARGETED_ATTACK'
               ? gameState.players.filter(p => p.isAlive)
-              : gameState.players.filter(p => p.id !== localPlayerId && p.isAlive)
+              : gameState.players.filter(p => p.id !== localPlayerId && p.isAlive && p.hand.length > 0)
           }
           localPlayerId={localPlayerId}
           onSelectTarget={handleConfirmTargetSelection}
@@ -522,7 +551,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         <ReceivedFavorModal
           giverName={gameState.receivedFavorCard.giverName}
           card={gameState.receivedFavorCard.card}
-          onClose={() => setDismissedFavorKey(currentFavorKey)}
+          onClose={() => {
+            setDismissedFavorKey(currentFavorKey);
+            if (onClearReceivedFavor) onClearReceivedFavor();
+          }}
         />
       )}
 
@@ -533,6 +565,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           deckCount={gameState.drawPile.length}
           onDefuse={onDefuseKitten}
           onAcknowledgeElimination={onAcknowledgeElimination}
+          expiresAt={gameState.defusingState.expiresAt}
         />
       )}
 
@@ -596,6 +629,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           resultMessage={gameState.treasuryDrawState.resultMessage}
           isInstantEffect={gameState.treasuryDrawState.isInstantEffect}
           onClose={onCloseTreasuryModal}
+        />
+      )}
+
+      {showExplosionVideo && (
+        <ExplosionVideoModal
+          playerName={showExplosionVideo.playerName}
+          lang={lang}
+          onClose={() => setShowExplosionVideo(null)}
         />
       )}
 

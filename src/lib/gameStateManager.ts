@@ -31,12 +31,24 @@ export function createInitialState(
   };
 }
 
-export function createLog(message: string, type: GameLog['type']): GameLog {
+export function createLog(
+  message: string, 
+  type: GameLog['type'],
+  details?: {
+    playerName?: string;
+    playerAvatarColor?: string;
+    actionVerb?: string;
+    cardTitle?: string;
+    targetPlayerName?: string;
+    targetAvatarColor?: string;
+  }
+): GameLog {
   return {
     id: `log_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`,
     timestamp: '',
     message,
-    type
+    type,
+    ...details
   };
 }
 
@@ -294,7 +306,7 @@ export function resolveCardEffect(
             ...state,
             phase: 'DEFUSING',
             drawPile: remainingDrawPile,
-            defusingState: { playerId, kittenCard: drawnCard },
+            defusingState: { playerId, kittenCard: drawnCard, expiresAt: Date.now() + 10000 },
             logs: [
               createLog(`${player.name} drew Exploding Kitten from the bottom!`, 'kitten'),
               ...state.logs
@@ -416,7 +428,41 @@ export function resolveCardEffect(
     case 'FAVOR': {
       if (!targetId) return state;
       const targetPlayer = state.players.find(p => p.id === targetId && p.isAlive);
-      if (!targetPlayer || targetPlayer.hand.length === 0) return state;
+      if (!targetPlayer) return state;
+
+      if (targetPlayer.hand.length === 0) {
+        const emptyMsg = `${player.name} asked a favor to ${targetPlayer.name}, but ${targetPlayer.name} has no cards!`;
+        return {
+          ...state,
+          logs: [createLog(emptyMsg, 'action'), ...state.logs]
+        };
+      }
+
+      if (targetPlayer.isBot) {
+        const randomCard = targetPlayer.hand[Math.floor(Math.random() * targetPlayer.hand.length)];
+        const updatedTargetHand = targetPlayer.hand.filter(c => c.id !== randomCard.id);
+        const updatedRequesterHand = [...player.hand, randomCard];
+
+        return {
+          ...state,
+          phase: 'PLAYING',
+          favorState: null,
+          receivedFavorCard: {
+            receiverId: playerId,
+            card: randomCard,
+            giverName: targetPlayer.name
+          },
+          players: state.players.map(p => {
+            if (p.id === targetId) return { ...p, hand: updatedTargetHand };
+            if (p.id === playerId) return { ...p, hand: updatedRequesterHand };
+            return p;
+          }),
+          logs: [
+            createLog(`${targetPlayer.name} (Bot) handed ${randomCard.title} to ${player.name}.`, 'action'),
+            ...state.logs
+          ]
+        };
+      }
 
       return {
         ...state,
@@ -442,82 +488,7 @@ export function resolveCardEffect(
       const drawnType = pool[Math.floor(Math.random() * pool.length)];
       const drawnCard = createCard(drawnType);
 
-      if (drawnType === 'KAMPAI') {
-        const discardedDefuses: Card[] = [];
-        const updatedPlayers = state.players.map(p => {
-          if (!p.isAlive) return p;
-          const defuseIndex = p.hand.findIndex(c => c.type === 'SOBRIETY_DEFUSE');
-          let newHand = [...p.hand];
-          if (defuseIndex !== -1) {
-            discardedDefuses.push(newHand[defuseIndex]);
-            newHand.splice(defuseIndex, 1);
-          }
-          return {
-            ...p,
-            hand: newHand,
-            drinksTaken: p.drinksTaken + 1
-          };
-        });
-
-        const newDiscard = [...discardedDefuses, ...state.discardPile];
-        const msg = `${player.name} opened Kitten Treasury & pulled KAMPAI! All players discarded a Defuse (if held) & took 1 Drink!`;
-
-        return {
-          ...state,
-          players: updatedPlayers,
-          discardPile: newDiscard,
-          treasuryDrawState: {
-            playerId,
-            drawnCard,
-            resultMessage: msg,
-            isInstantEffect: true
-          },
-          logs: [createLog(msg, 'drink'), ...state.logs]
-        };
-      }
-
-      if (drawnType === 'NUKE_TOWN') {
-        const kittens = state.drawPile.filter(c => c.type === 'EXPLODING_KITTEN');
-        const nonKittens = state.drawPile.filter(c => c.type !== 'EXPLODING_KITTEN');
-        const newDrawPile = [...kittens, ...nonKittens];
-        const msg = `${player.name} opened Kitten Treasury & pulled NUKE TOWN! All Exploding Kittens moved to top of deck & turn skipped!`;
-
-        const stateWithNuke: GameState = {
-          ...state,
-          drawPile: newDrawPile,
-          treasuryDrawState: {
-            playerId,
-            drawnCard,
-            resultMessage: msg,
-            isInstantEffect: true
-          },
-          logs: [createLog(msg, 'kitten'), ...state.logs],
-          players: state.players.map(p => p.id === playerId ? { ...p, turnsLeft: 0 } : p)
-        };
-
-        return advanceTurn(stateWithNuke);
-      }
-
-      if (drawnType === 'TRUCE') {
-        const msg = `${player.name} opened Kitten Treasury & declared a TRUCE! Attack cards disabled until ${player.name}'s next turn!`;
-        return {
-          ...state,
-          truceState: {
-            active: true,
-            playerUntilId: playerId,
-            playerUntilName: player.name
-          },
-          treasuryDrawState: {
-            playerId,
-            drawnCard,
-            resultMessage: msg,
-            isInstantEffect: true
-          },
-          logs: [createLog(msg, 'action'), ...state.logs]
-        };
-      }
-
-      // Normal cards (Sobriety Defuse, Super Skip, Alter Future, etc.) added to hand
+      // All Treasury pool cards are added to the player's hand as playable cards
       const updatedHand = [...player.hand, drawnCard];
       const publicMsg = `${player.name} opened Kitten Treasury & received a secret card!`;
       const privateMsg = `You opened Kitten Treasury and received ${drawnCard.title}!`;
@@ -644,10 +615,10 @@ export function handlePlayCard(
     }
   };
 
-  // Check if ANY alive player (self or opponents) holds a NOPE card
-  const anyoneHasNope = nextState.players.some(p => p.isAlive && p.hand.some(c => c.type === 'NOPE'));
+  // Check if ANY OPPONENT (alive player other than the card player) holds a NOPE card
+  const opponentsHaveNope = nextState.players.some(p => p.id !== playerId && p.isAlive && p.hand.some(c => c.type === 'NOPE'));
 
-  if (anyoneHasNope) {
+  if (opponentsHaveNope) {
     return {
       ...nextState,
       phase: 'NOPE_WINDOW',
@@ -662,7 +633,7 @@ export function handlePlayCard(
     };
   }
 
-  // If no one holds a NOPE card, resolve the card effect immediately!
+  // If no opponent holds a NOPE card, resolve the card effect immediately!
   return resolveCardEffect(nextState, playerId, card, targetId);
 }
 
@@ -681,20 +652,30 @@ export function handlePlayNope(state: GameState, playerId: string, nopeCardId: s
   const nopeCard = player.hand.find(c => c.id === nopeCardId);
   if (!nopeCard) return state;
 
+  const newNopesCount = state.nopeState.nopesCount + 1;
+  const isTargetingNope = newNopesCount > 1;
+
+  const targetCardTitle = isTargetingNope ? 'NOPE' : state.nopeState.actionCard.title;
+
   const stampedNope: Card = {
     ...nopeCard,
     playedByPlayerName: player.name,
-    playedByAvatarColor: player.avatarColor
+    playedByAvatarColor: player.avatarColor,
+    targetPlayerName: targetCardTitle,
+    customLogText: isTargetingNope ? 'noped_nope' : 'noped'
   };
 
   const updatedHand = player.hand.filter(c => c.id !== nopeCardId);
   const updatedDiscard = [stampedNope, ...state.discardPile];
 
-  const newNopesCount = state.nopeState.nopesCount + 1;
   const newHistory = [
     ...state.nopeState.nopeHistory,
     { playerId, playerName: player.name, avatarColor: player.avatarColor }
   ];
+
+  const logMessage = isTargetingNope
+    ? `${player.name} NOPED the NOPE! (${state.nopeState.actionCard.title} is ACTIVE again)`
+    : `${player.name} NOPED ${state.nopeState.actionCard.title}!`;
 
   return {
     ...state,
@@ -707,7 +688,7 @@ export function handlePlayNope(state: GameState, playerId: string, nopeCardId: s
       expiresAt: Date.now() + 3500
     },
     logs: [
-      createLog(`${player.name} played NOPE! (Chain count: ${newNopesCount})`, 'action'),
+      createLog(logMessage, 'action'),
       ...state.logs
     ]
   };
@@ -737,7 +718,16 @@ export function handleResolveNopeWindow(state: GameState): GameState {
   }
 
   // Nopes count is even (0, 2...) -> Action proceeds!
-  return resolveCardEffect(stateWithoutNope, playedByPlayerId, actionCard, targetId);
+  const proceedLogs = nopesCount > 0
+    ? [createLog(`NOPE on ${actionCard.title} was NOPED! ${actionCard.title} proceeds!`, 'action'), ...state.logs]
+    : state.logs;
+
+  const stateForProceed: GameState = {
+    ...stateWithoutNope,
+    logs: proceedLogs
+  };
+
+  return resolveCardEffect(stateForProceed, playedByPlayerId, actionCard, targetId);
 }
 
 export function handleDrawCard(state: GameState, playerId: string): GameState {
@@ -777,7 +767,7 @@ export function handleDrawCard(state: GameState, playerId: string): GameState {
         ...state,
         phase: 'DEFUSING',
         drawPile: remainingDrawPile,
-        defusingState: { playerId, kittenCard: drawnCard },
+        defusingState: { playerId, kittenCard: drawnCard, expiresAt: Date.now() + 10000 },
         logs: [
           createLog(`${player.name} drew an Exploding Kitten!`, 'kitten'),
           ...state.logs
@@ -826,9 +816,24 @@ export function handleDrawCard(state: GameState, playerId: string): GameState {
   const updatedHand = [...player.hand, drawnCard];
   const updatedTurnsLeft = player.turnsLeft - 1;
 
+  const drawLogCard: Card = {
+    id: `draw_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    type: 'SKIP',
+    title: 'Draw Card',
+    subtitle: 'CARD DRAWN',
+    description: '',
+    ruleText: '',
+    category: 'special',
+    colorScheme: 'blue',
+    playedByPlayerName: player.name,
+    playedByAvatarColor: player.avatarColor,
+    customLogText: 'draw'
+  };
+
   let updatedState: GameState = {
     ...state,
     drawPile: remainingDrawPile,
+    discardPile: [drawLogCard, ...state.discardPile],
     players: state.players.map(p => 
       p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: Math.max(0, updatedTurnsLeft) } : p
     ),
@@ -1121,10 +1126,15 @@ export function processBotTurn(state: GameState): GameState {
         const cardToPlay = playableCards[Math.floor(Math.random() * playableCards.length)];
         let targetId: string | undefined = undefined;
 
-        if (cardToPlay.type === 'TARGETED_ATTACK' || cardToPlay.type === 'FAVOR') {
+        if (cardToPlay.type === 'TARGETED_ATTACK') {
           const opponents = state.players.filter(p => p.id !== currentTurnPlayer.id && p.isAlive);
           if (opponents.length > 0) {
             targetId = opponents[Math.floor(Math.random() * opponents.length)].id;
+          }
+        } else if (cardToPlay.type === 'FAVOR') {
+          const opponentsWithCards = state.players.filter(p => p.id !== currentTurnPlayer.id && p.isAlive && p.hand.length > 0);
+          if (opponentsWithCards.length > 0) {
+            targetId = opponentsWithCards[Math.floor(Math.random() * opponentsWithCards.length)].id;
           }
         }
 
@@ -1230,5 +1240,13 @@ export function handleQuitGame(state: GameState, playerId: string): GameState {
   }
 
   return baseNextState;
+}
+
+export function clearReceivedFavorCard(state: GameState, playerId: string): GameState {
+  if (!state.receivedFavorCard || state.receivedFavorCard.receiverId !== playerId) return state;
+  return {
+    ...state,
+    receivedFavorCard: null
+  };
 }
 

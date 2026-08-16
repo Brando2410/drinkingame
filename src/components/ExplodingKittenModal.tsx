@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Card } from '../types/game';
-import { Beer, Skull } from 'lucide-react';
+import { Beer, Skull, Clock } from 'lucide-react';
 import { playDefuseSound, playExplosionSound } from '../lib/sound';
 
 interface ExplodingKittenModalProps {
@@ -9,6 +9,7 @@ interface ExplodingKittenModalProps {
   deckCount: number;
   onDefuse: (insertPosition: number) => void;
   onAcknowledgeElimination: () => void;
+  expiresAt?: number;
 }
 
 export const ExplodingKittenModal: React.FC<ExplodingKittenModalProps> = ({
@@ -16,11 +17,43 @@ export const ExplodingKittenModal: React.FC<ExplodingKittenModalProps> = ({
   hasDefuseCard,
   deckCount,
   onDefuse,
-  onAcknowledgeElimination
+  onAcknowledgeElimination,
+  expiresAt
 }) => {
   const [insertPos, setInsertPos] = useState<number>(0);
+  const [timeLeft, setTimeLeft] = useState<number>(10);
+  const submittedRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasDefuseCard) return;
+
+    const calculateTimeLeft = () => {
+      if (expiresAt) {
+        return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      }
+      return 10;
+    };
+
+    setTimeLeft(calculateTimeLeft());
+
+    const interval = setInterval(() => {
+      const remaining = calculateTimeLeft();
+      setTimeLeft(remaining);
+
+      if (remaining <= 0 && !submittedRef.current) {
+        submittedRef.current = true;
+        clearInterval(interval);
+        playDefuseSound();
+        onDefuse(insertPos);
+      }
+    }, 500);
+
+    return () => clearInterval(interval);
+  }, [hasDefuseCard, expiresAt, insertPos, onDefuse]);
 
   const handleDefuseSubmit = () => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
     playDefuseSound();
     onDefuse(insertPos);
   };
@@ -51,6 +84,24 @@ export const ExplodingKittenModal: React.FC<ExplodingKittenModalProps> = ({
 
         {hasDefuseCard ? (
           <div className="w-full flex flex-col items-center gap-4">
+            
+            {/* 10-second Countdown Timer Badge & Progress Bar */}
+            <div className="w-full flex flex-col items-center gap-1.5 bg-dark-950 p-3 rounded-xl border border-rose-500/30">
+              <div className="flex items-center justify-between w-full text-xs font-extrabold text-rose-400">
+                <div className="flex items-center gap-1.5">
+                  <Clock size={14} className="animate-spin text-rose-400" />
+                  <span>Time to re-insert Bomb:</span>
+                </div>
+                <span className="font-mono text-sm font-black text-amber-400">{timeLeft}s</span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 transition-all duration-300 ease-linear"
+                  style={{ width: `${(timeLeft / 10) * 100}%` }}
+                />
+              </div>
+            </div>
+
             <p className="text-xs text-slate-300 font-medium">
               You have a <strong className="text-emerald-400">Sobriety Defuse</strong>! Select insertion index back into the deck:
             </p>
@@ -74,9 +125,9 @@ export const ExplodingKittenModal: React.FC<ExplodingKittenModalProps> = ({
 
             <button
               onClick={handleDefuseSubmit}
-              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg uppercase tracking-wider touch-btn"
+              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg uppercase tracking-wider touch-btn cursor-pointer"
             >
-              Defuse & Insert Kitten
+              Defuse & Insert Kitten ({timeLeft}s)
             </button>
           </div>
         ) : (
@@ -87,7 +138,7 @@ export const ExplodingKittenModal: React.FC<ExplodingKittenModalProps> = ({
 
             <button
               onClick={handleEliminationSubmit}
-              className="w-full py-3 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs rounded-xl shadow-lg uppercase tracking-wider touch-btn"
+              className="w-full py-3 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs rounded-xl shadow-lg uppercase tracking-wider touch-btn cursor-pointer"
             >
               Take Drink & Exit
             </button>
