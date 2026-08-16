@@ -1,7 +1,8 @@
 import React from 'react';
 import { Player } from '../types/game';
-import { Crosshair, X, Bot, Skull } from 'lucide-react';
+import { Crosshair, X } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { AvatarFrame } from './AvatarFrame';
 
 interface SelectTargetModalProps {
   opponents: Player[];
@@ -42,13 +43,6 @@ export const SelectTargetModal: React.FC<SelectTargetModalProps> = ({
         {/* Eligible Players Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-1">
           {opponents.map(p => {
-            const avatarBg = 
-              p.avatarColor === 'rose' ? 'bg-rose-500' :
-              p.avatarColor === 'emerald' ? 'bg-emerald-500' :
-              p.avatarColor === 'amber' ? 'bg-amber-500' :
-              p.avatarColor === 'purple' ? 'bg-purple-500' :
-              p.avatarColor === 'blue' ? 'bg-blue-600' : 'bg-cyan-500';
-
             const isSelf = p.id === localPlayerId;
 
             return (
@@ -57,14 +51,13 @@ export const SelectTargetModal: React.FC<SelectTargetModalProps> = ({
                 onClick={() => onSelectTarget(p.id)}
                 className="p-3 bg-dark-950 hover:bg-rose-500/10 border border-slate-800 hover:border-rose-500/50 rounded-xl flex items-center gap-3 transition-all touch-btn group text-left"
               >
-                <div className={`w-9 h-9 rounded-full ${avatarBg} flex items-center justify-center text-white text-xs font-black shrink-0 relative shadow-md`}>
-                  {p.isBot ? <Bot size={18} /> : p.name.slice(0, 2).toUpperCase()}
-                  {!p.isAlive && (
-                    <div className="absolute inset-0 rounded-full bg-slate-950/90 flex items-center justify-center text-rose-500">
-                      <Skull size={18} />
-                    </div>
-                  )}
-                </div>
+                <AvatarFrame
+                  avatarColor={p.avatarColor}
+                  name={p.name}
+                  isBot={p.isBot}
+                  isAlive={p.isAlive}
+                  size="md"
+                />
 
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs font-extrabold text-slate-100 group-hover:text-rose-400 truncate transition-colors flex items-center gap-1">

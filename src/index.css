@@ -4,7 +4,13 @@
 
 @layer base {
   body {
-    @apply bg-dark-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-brand-500 selection:text-white;
+    @apply text-slate-100 font-sans antialiased min-h-screen selection:bg-brand-500 selection:text-white;
+    background-color: #0b0f17;
+    background-image: url('./assets/game_bg.jpg');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
     -webkit-tap-highlight-color: transparent;
   }
 }
@@ -64,3 +70,32 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(156, 163, 175, 0.8);
 }
+
+/* --- CARTOON CARD TYPOGRAPHY & SHADER STYLES --- */
+.card-title-text {
+  font-family: 'Comic Neue', 'Patrick Hand', 'Fredoka', cursive, sans-serif;
+  letter-spacing: 0.04em;
+  font-weight: 800;
+  color: #000000;
+  -webkit-text-stroke: 0.4px #000000;
+  text-align: center;
+}
+
+.card-description-text {
+  font-family: 'Comic Neue', 'Patrick Hand', 'Fredoka', cursive, sans-serif;
+  color: #000000;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+/* Card Parchment Description Box Styling */
+.card-parchment-box {
+  background-color: #f3e9d2;
+  background-image: radial-gradient(#e5d4b3 1px, transparent 0);
+  background-size: 10px 10px;
+  border: 2px solid #1a1817;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1), 0 3px 0 #1a1817;
+}
+

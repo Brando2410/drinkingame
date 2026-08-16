@@ -41,6 +41,8 @@ export interface Card {
   imageUrl?: string;
   playedByPlayerName?: string;
   playedByAvatarColor?: string;
+  targetPlayerName?: string;
+  targetAvatarColor?: string;
 }
 
 export interface DeckPreset {

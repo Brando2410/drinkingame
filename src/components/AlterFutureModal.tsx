@@ -62,7 +62,7 @@ export const AlterFutureModal: React.FC<AlterFutureModalProps> = ({
 
                 {/* Card Mini Preview */}
                 <div className="transform scale-90 origin-left">
-                  <CardComponent card={card} size="sm" disabled />
+                  <CardComponent card={card} lang={lang} size="sm" disabled />
                 </div>
               </div>
 

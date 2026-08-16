@@ -49,7 +49,7 @@ export const KittenTreasuryModal: React.FC<KittenTreasuryModalProps> = ({
           transition={{ delay: 0.15, type: 'spring', stiffness: 260, damping: 20 }}
           className="my-2 py-1 relative z-10"
         >
-          <CardComponent card={drawnCard} size="lg" disabled />
+          <CardComponent card={drawnCard} lang={lang} size="lg" disabled />
         </motion.div>
 
         {/* Result Outcome Badge / Description */}

@@ -601,12 +601,16 @@ export function handlePlayCard(
   const player = state.players.find(p => p.id === playerId);
   if (!player || !player.isAlive) return state;
 
+  const targetPlayer = targetId ? state.players.find(p => p.id === targetId) : undefined;
+
   const cardsToPlay = player.hand
     .filter(c => cardIds.includes(c.id))
     .map(c => ({
       ...c,
       playedByPlayerName: player.name,
-      playedByAvatarColor: player.avatarColor
+      playedByAvatarColor: player.avatarColor,
+      targetPlayerName: targetPlayer?.name,
+      targetAvatarColor: targetPlayer?.avatarColor
     }));
   if (cardsToPlay.length === 0) return state;
 

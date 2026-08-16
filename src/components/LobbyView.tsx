@@ -2,7 +2,8 @@ import React from 'react';
 import { Player, DeckPreset } from '../types/game';
 import { Language, translations } from '../lib/i18n';
 import { DEFAULT_DECK_PRESETS } from '../lib/cardDefinitions';
-import { Users, Copy, Check, Bot, UserX, Crown, LogOut, Layers, ChevronDown } from 'lucide-react';
+import { Users, Bot, UserX, Crown, LogOut, Layers, ChevronDown } from 'lucide-react';
+import { AvatarFrame } from './AvatarFrame';
 
 interface LobbyViewProps {
   lang: Language;
@@ -125,18 +126,31 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {t.playerSettings}
         </h3>
 
-        {/* Color Avatar Selection */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            {AVATAR_COLORS.map(c => (
-              <button
-                key={c.id}
-                onClick={() => onUpdatePlayer(player.name, c.id)}
-                className={`w-7 h-7 rounded-full ${c.bg} transition-transform ${
-                  player.avatarColor === c.id ? 'ring-2 ring-white scale-110 shadow-md' : 'opacity-60 hover:opacity-100'
-                }`}
-              />
-            ))}
+        {/* Avatar Frame Live Preview & Color Selection */}
+        <div className="flex items-center gap-4 py-1">
+          <AvatarFrame
+            avatarColor={player.avatarColor}
+            name={player.name}
+            isBot={player.isBot}
+            size="lg"
+          />
+
+          <div className="flex flex-col gap-2 flex-1">
+            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+              {lang === 'ITA' ? 'Colore Avatar & Cornice' : 'Avatar Color & Frame'}
+            </span>
+            <div className="flex items-center gap-2">
+              {AVATAR_COLORS.map(c => (
+                <button
+                  key={c.id}
+                  onClick={() => onUpdatePlayer(player.name, c.id)}
+                  className={`w-6 h-6 rounded-full ${c.bg} transition-transform ${
+                    player.avatarColor === c.id ? 'ring-2 ring-white scale-125 shadow-md z-10' : 'opacity-60 hover:opacity-100'
+                  }`}
+                  title={c.id}
+                />
+              ))}
+            </div>
           </div>
         </div>
 
@@ -177,13 +191,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               className="flex items-center justify-between p-2.5 rounded-xl bg-dark-950 border border-slate-800"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className={`w-6 h-6 rounded-full shrink-0 ${
-                  p.avatarColor === 'rose' ? 'bg-rose-500' :
-                  p.avatarColor === 'emerald' ? 'bg-emerald-500' :
-                  p.avatarColor === 'amber' ? 'bg-amber-500' :
-                  p.avatarColor === 'purple' ? 'bg-purple-500' :
-                  p.avatarColor === 'blue' ? 'bg-blue-600' : 'bg-cyan-500'
-                }`} />
+                <AvatarFrame
+                  avatarColor={p.avatarColor}
+                  name={p.name}
+                  isBot={p.isBot}
+                  size="sm"
+                />
                 
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs font-extrabold text-slate-200 truncate flex items-center gap-1">

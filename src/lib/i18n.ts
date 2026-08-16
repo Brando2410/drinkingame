@@ -52,11 +52,12 @@ export const translations = {
     // Game Action Texts (NO EMOJIS)
     turn: 'Turn',
     turnsRemaining: 'turns remaining',
-    drawCard: 'Draw Card',
+    drawCard: 'Draw',
     playCard: 'Play Selected',
+    swipeUpToPlay: 'Swipe up a card to play',
     hand: 'Hand',
     drawPile: 'Draw Pile',
-    cardsLeft: 'cards left',
+    cardsLeft: 'cards',
     discardPile: 'Discard Pile',
     defuseKitten: 'Defuse Kitten',
     defusePrompt: 'You drew an Exploding Kitten! Select deck insertion position:',
@@ -137,11 +138,12 @@ export const translations = {
     // Game Action Texts (NO EMOJIS)
     turn: 'Turno di',
     turnsRemaining: 'turni rimasti',
-    drawCard: 'Pesca Carta',
+    drawCard: 'Pesca',
     playCard: 'Gioca Selezionata',
+    swipeUpToPlay: 'Trascina in alto per giocare',
     hand: 'Mano',
     drawPile: 'Mazzo di Pesca',
-    cardsLeft: 'carte rimaste',
+    cardsLeft: 'carte',
     discardPile: 'Scarti',
     defuseKitten: 'Disinnesca Kitten',
     defusePrompt: 'Hai pescato un Kitten Esplosivo! Scegli dove reinserirlo nel mazzo:',
@@ -171,4 +173,53 @@ export const translations = {
     truceBanner: 'TREGUA IN CORSO: Carte Attacco disabilitate fino al prossimo turno di',
     truceDisabled: 'Tregua Attiva: Non puoi giocare carte Attacco!'
   }
+};
+
+export const cardTranslations: Record<Language, Partial<Record<string, { title: string; description: string; ruleText: string }>>> = {
+  EN: {
+    TARGETED_ATTACK: { title: 'Targeted Attack', description: 'Force any player to take 2 turns and skip your turn.', ruleText: 'TARGET PLAYER TAKES 2 TURNS & YOU SKIP YOUR TURN' },
+    PERSONAL_ATTACK: { title: 'Personal Attack', description: 'Take 3 extra turns after this one.', ruleText: 'TAKE 3 EXTRA TURNS AFTER THIS ONE' },
+    ATTACK: { title: 'Attack', description: 'Skip your turn and force next player to take 2 turns.', ruleText: 'SKIP YOUR TURN & NEXT PLAYER TAKES 2 TURNS' },
+    SKIP: { title: 'Skip', description: 'End 1 of your turns without drawing a card.', ruleText: 'SKIP 1 TURN WITHOUT DRAWING' },
+    SUPER_SKIP: { title: 'Super Skip', description: 'Skip all remaining turns without drawing.', ruleText: 'SKIP ALL REMAINING TURNS' },
+    REVERSE: { title: 'Reverse', description: 'Skip your turn and reverse play direction.', ruleText: 'SKIP TURN & REVERSE PLAY DIRECTION' },
+    DRAW_FROM_BOTTOM: { title: 'Draw From Bottom', description: 'Draw bottom card of the pile and end your turn.', ruleText: 'DRAW BOTTOM CARD & END YOUR TURN' },
+    SWAP_TOP_BOTTOM: { title: 'Swap Top & Bottom', description: 'Swap the top card with the bottom card.', ruleText: 'SWAP TOP & BOTTOM CARDS OF THE PILE' },
+    SEE_FUTURE: { title: 'See The Future', description: 'Privately view top 3 cards of the deck.', ruleText: 'PRIVATELY VIEW TOP 3 CARDS OF THE DECK' },
+    ALTER_FUTURE: { title: 'Alter The Future', description: 'View and rearrange top 3 cards of the deck.', ruleText: 'VIEW & REORDER TOP 3 CARDS OF THE DECK' },
+    SHUFFLE: { title: 'Shuffle', description: 'Randomly shuffle the entire draw pile.', ruleText: 'SHUFFLE THE ENTIRE DRAW PILE' },
+    EXPLODING_KITTEN: { title: 'Exploding Kitten', description: 'Defuse immediately or be eliminated.', ruleText: 'DEFUSE OR BE ELIMINATED FROM THE GAME' },
+    SOBRIETY_DEFUSE: { title: 'Defuse', description: 'Neutralize an Exploding Kitten and reinsert it secretly.', ruleText: 'NEUTRALIZE KITTEN & SECRETLY REINSERT IT' },
+    FAVOR: { title: 'Favor', description: 'Force a player to give you 1 card of their choice.', ruleText: 'TARGET PLAYER GIVES YOU 1 CARD OF THEIR CHOICE' },
+    NOPE: { title: 'Nope!', description: 'Stop any action except an Exploding Kitten or Defuse. Can be played anytime.', ruleText: 'CANCEL THE EFFECT OF ANY CARD PLAYED' },
+    KITTEN_TREASURY: { title: 'Kitten Treasury', description: 'Pick at random a card from a special pool of unique and normal cards!', ruleText: 'DRAW A RANDOM CARD FROM SPECIAL TREASURY POOL' },
+    KAMPAI: { title: 'Kampai!', description: 'Each player discards a Defuse card (if held) and takes 1 drink point!', ruleText: 'DISCARD 1 DEFUSE & ALL PLAYERS DRINK 1 POINT' },
+    NUKE_TOWN: { title: 'Nuke Town', description: 'Move all Exploding Kitten cards to the top of the draw pile and skip your turn.', ruleText: 'MOVE ALL KITTENS TO TOP OF DECK & SKIP TURN' },
+    TRUCE: { title: 'Truce', description: 'Players cannot play Attack cards until your next turn.', ruleText: 'DISABLE ALL ATTACK CARDS UNTIL YOUR NEXT TURN' }
+  },
+  ITA: {
+    TARGETED_ATTACK: { title: 'Attacco Mirato', description: 'Costringi un giocatore a fare 2 turni e salta il tuo.', ruleText: 'IL GIOCATORE FA 2 TURNI E TU SALTI IL TUO' },
+    PERSONAL_ATTACK: { title: 'Attacco Personale', description: 'Fai 3 turni extra dopo questo.', ruleText: 'FAI 3 TURNI EXTRA DOPO QUESTO' },
+    ATTACK: { title: 'Attacco', description: 'Salta il tuo turno e forza il prossimo giocatore a fare 2 turni.', ruleText: 'SALTA IL TUO TURNO E IL PROSSIMO FA 2 TURNI' },
+    SKIP: { title: 'Salta', description: 'Termina 1 dei tuoi turni senza pescare una carta.', ruleText: 'SALTA 1 TURNO SENZA PESCARE' },
+    SUPER_SKIP: { title: 'Super Salta', description: 'Salta tutti i turni rimanenti senza pescare.', ruleText: 'SALTA TUTTI I TURNI RIMANENTI' },
+    REVERSE: { title: 'Inverti', description: 'Salta il tuo turno ed inverti la direzione di gioco.', ruleText: 'SALTA TURNO E INVERTI DIREZIONE' },
+    DRAW_FROM_BOTTOM: { title: 'Pesca dal Fondo', description: 'Pesca la carta in fondo al mazzo e termina il turno.', ruleText: 'PESCA LA CARTA IN FONDO E TERMINA IL TURNO' },
+    SWAP_TOP_BOTTOM: { title: 'Scambia Cima & Fondo', description: 'Scambia la carta in cima con quella in fondo al mazzo.', ruleText: 'SCAMBIA CIMA E FONDO DEL MAZZO' },
+    SEE_FUTURE: { title: 'Vedi il Futuro', description: 'Guarda privatamente le prime 3 carte del mazzo.', ruleText: 'GUARDA PRIVATAMENTE LE PRIME 3 CARTE' },
+    ALTER_FUTURE: { title: 'Altera il Futuro', description: 'Guarda e riorganizza le prime 3 carte del mazzo.', ruleText: 'GUARDA E RIORGANIZZA LE PRIME 3 CARTE' },
+    SHUFFLE: { title: 'Mescola', description: 'Mescola casualmente l intero mazzo di pesca.', ruleText: 'MESCOLA L INTERO MAZZO DI PESCA' },
+    EXPLODING_KITTEN: { title: 'Gatto Esplosivo', description: 'Disinnesca immediatamente o sarai eliminato.', ruleText: 'DISINNESCA O SARAI ELIMINATO DAL GIOCO' },
+    SOBRIETY_DEFUSE: { title: 'Disinnesco', description: 'Neutralizza un Gatto Esplosivo e reinseriscilo segretamente.', ruleText: 'NEUTRALIZZA KITTEN E REINSERISCILO SEGRETAMENTE' },
+    FAVOR: { title: 'Favore', description: 'Costringi un giocatore a darti 1 carta a sua scelta.', ruleText: 'UN GIOCATORE TI DÀ 1 CARTA A SUA SCELTA' },
+    NOPE: { title: 'Nope!', description: 'Blocca qualsiasi azione tranne Gatto Esplosivo o Disinnesco. Giocabile sempre.', ruleText: 'ANNULLA L EFFETTO DI QUALSIASI CARTA' },
+    KITTEN_TREASURY: { title: 'Tesoro Kitten', description: 'Pesca a caso una carta dallo speciale pool del tesoro!', ruleText: 'PESCA UNA CARTA DAL POOL SPECIALE TESORO' },
+    KAMPAI: { title: 'Kampai!', description: 'Ogni giocatore scarta 1 Disinnesco e beve 1 punto!', ruleText: 'SCARTA 1 DISINNESCO E TUTTI BEVONO 1 PUNTO' },
+    NUKE_TOWN: { title: 'Nuke Town', description: 'Sposta tutti i Gatti Esplosivi in cima al mazzo e salta il turno.', ruleText: 'SPOSTA TUTTI I KITTEN IN CIMA E SALTA IL TURNO' },
+    TRUCE: { title: 'Tregua', description: 'I giocatori non possono giocare carte Attacco fino al tuo prossimo turno.', ruleText: 'DISABILITA CARTE ATTACCO FINO AL TUO PROSSIMO TURNO' }
+  }
+};
+
+export const getCardTranslation = (cardType: string, lang: Language = 'EN') => {
+  return cardTranslations[lang]?.[cardType] || cardTranslations['EN'][cardType];
 };

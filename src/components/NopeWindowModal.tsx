@@ -102,7 +102,7 @@ export const NopeWindowModal: React.FC<NopeWindowModalProps> = ({
             {lang === 'ITA' ? 'Carta Giocata:' : 'Target Played Card:'}
           </span>
           <div className="scale-90">
-            <CardComponent card={nopeState.actionCard} size="md" disabled />
+            <CardComponent card={nopeState.actionCard} lang={lang} size="md" disabled />
           </div>
         </div>
 

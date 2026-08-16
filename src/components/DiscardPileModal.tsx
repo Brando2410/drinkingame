@@ -4,21 +4,13 @@ import { CardComponent } from './CardComponent';
 import { Language } from '../lib/i18n';
 import { X, Layers, Flame } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { AvatarFrame } from './AvatarFrame';
 
 interface DiscardPileModalProps {
   lang: Language;
   discardPile: Card[];
   onClose: () => void;
 }
-
-const avatarColorGradients: Record<string, string> = {
-  rose: 'from-rose-500 to-pink-600 border-rose-300',
-  cyan: 'from-cyan-500 to-blue-600 border-cyan-300',
-  amber: 'from-amber-500 to-orange-600 border-amber-300',
-  emerald: 'from-emerald-500 to-teal-600 border-emerald-300',
-  purple: 'from-purple-500 to-indigo-600 border-purple-300',
-  indigo: 'from-indigo-500 to-purple-600 border-indigo-300'
-};
 
 export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
   lang,
@@ -71,8 +63,6 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
             <div className="flex flex-row items-center gap-4 min-w-max px-2">
               {discardPile.map((card, index) => {
                 const playerName = card.playedByPlayerName || 'Player';
-                const initial = playerName.charAt(0).toUpperCase();
-                const colorGradient = avatarColorGradients[card.playedByAvatarColor || 'rose'] || avatarColorGradients.rose;
 
                 return (
                   <div key={`${card.id}_${index}`} className="flex flex-col items-center gap-1.5 relative shrink-0">
@@ -80,12 +70,16 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
                     {/* Top Right Corner Player Avatar Badge */}
                     <div
                       title={`Played by ${playerName}`}
-                      className={`absolute -top-2.5 -right-2.5 z-30 w-7 h-7 rounded-full bg-gradient-to-tr ${colorGradient} border-2 flex items-center justify-center text-white text-[10px] font-black shadow-lg uppercase`}
+                      className="absolute -top-3 -right-3 z-30 pointer-events-none"
                     >
-                      {initial}
+                      <AvatarFrame
+                        avatarColor={card.playedByAvatarColor}
+                        name={playerName}
+                        size="sm"
+                      />
                     </div>
 
-                    <CardComponent card={card} size="md" disabled />
+                    <CardComponent card={card} lang={lang} size="md" disabled />
                   </div>
                 );
               })}

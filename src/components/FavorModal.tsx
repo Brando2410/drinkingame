@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Card } from '../types/game';
+import { Language, translations } from '../lib/i18n';
 import { CardComponent } from './CardComponent';
 import { Gift } from 'lucide-react';
 
@@ -7,13 +8,16 @@ interface FavorModalProps {
   requesterName: string;
   targetHand: Card[];
   onSelectCard: (cardId: string) => void;
+  lang?: Language;
 }
 
 export const FavorModal: React.FC<FavorModalProps> = ({
   requesterName,
   targetHand,
-  onSelectCard
+  onSelectCard,
+  lang = 'EN'
 }) => {
+  const t = translations[lang];
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Group duplicate cards by card type and calculate stack counts
@@ -47,10 +51,10 @@ export const FavorModal: React.FC<FavorModalProps> = ({
 
         <div className="flex flex-col gap-1">
           <h3 className="font-heading font-black text-base text-slate-100 uppercase tracking-wide">
-            {requesterName} Demands A Favor
+            {t.favor || 'Favor Request'}
           </h3>
           <p className="text-xs text-slate-300 font-medium leading-relaxed">
-            Select 1 card from your hand to give to {requesterName}:
+            {t.favorDesc || 'Select 1 card from your hand to give to'} <span className="font-black text-white">{requesterName}</span>:
           </p>
         </div>
 
@@ -60,6 +64,7 @@ export const FavorModal: React.FC<FavorModalProps> = ({
             <div key={card.type} className="shrink-0 relative">
               <CardComponent
                 card={card}
+                lang={lang}
                 isSelected={selectedId === card.id}
                 onClick={() => setSelectedId(card.id)}
                 countBadge={count > 1 ? count : undefined}

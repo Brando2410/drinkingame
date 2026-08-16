@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { GameState, Player, Card } from '../types/game';
 import { Language, translations } from '../lib/i18n';
 import { PlayerAvatar } from './PlayerAvatar';
+import { AvatarFrame } from './AvatarFrame';
 import { CardComponent } from './CardComponent';
 import { HandCarousel } from './HandCarousel';
 import { ActionLog } from './ActionLog';
@@ -273,7 +274,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const topCard = gameState.drawPile[0];
     setFlyingCard({ type: 'draw', card: topCard, key: `draw_${Date.now()}` });
     onDrawCard();
-    setTimeout(() => setFlyingCard(null), 550);
+    setTimeout(() => setFlyingCard(null), 650);
   };
 
   const currentFavorKey = gameState.receivedFavorCard 
@@ -288,7 +289,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   if (!localPlayer) return null;
 
   return (
-    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-hidden bg-dark-950">
+    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px]">
       
       {/* Flying Animated Card Transition (Draw / Local Play / Opponent Play) */}
       <AnimatePresence>
@@ -304,7 +305,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             }
             animate={
               flyingCard.type === 'draw'
-                ? { x: 0, y: 190, scale: 1, rotate: 0, opacity: 1 }
+                ? { x: 0, y: 190, scale: 0.9, rotate: 0, opacity: 0 }
                 : flyingCard.type === 'opponentPlay'
                 ? { x: -75, y: -30, scale: 0.85, rotate: -10, opacity: 1 }
                 : { x: -75, y: -30, scale: 0.85, rotate: -15, opacity: 1 }
@@ -317,6 +318,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           >
             <CardComponent
               card={flyingCard.card || { type: 'EXPLODING_KITTEN', title: 'Kitten', subtitle: '', ruleText: '', description: '', category: 'special', colorScheme: 'black', id: 'fly' }}
+              lang={lang}
               size="md"
             />
           </motion.div>
@@ -377,15 +379,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           >
             {topDiscardCard ? (
               <>
-                <CardComponent card={topDiscardCard} size="md" disabled />
+                <CardComponent card={topDiscardCard} lang={lang} size="md" disabled />
                 {topDiscardCard.playedByPlayerName && (
                   <div
                     title={`Played by ${topDiscardCard.playedByPlayerName}`}
-                    className={`absolute -top-2.5 -right-2.5 z-30 w-7 h-7 rounded-full bg-gradient-to-tr ${
-                      avatarColorGradients[topDiscardCard.playedByAvatarColor || 'rose'] || avatarColorGradients.rose
-                    } border-2 flex items-center justify-center text-white text-[10px] font-black shadow-lg uppercase`}
+                    className="absolute -top-3 -right-3 z-30 pointer-events-none"
                   >
-                    {topDiscardCard.playedByPlayerName.charAt(0).toUpperCase()}
+                    <AvatarFrame
+                      avatarColor={topDiscardCard.playedByAvatarColor}
+                      name={topDiscardCard.playedByPlayerName}
+                      size="sm"
+                    />
                   </div>
                 )}
               </>
@@ -401,38 +405,39 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         <div className="flex flex-col items-center gap-2">
           <div className={`relative rounded-2xl transition-all ${
             isCurrentTurn && localPlayer.isAlive 
-              ? 'p-[3px] overflow-hidden shadow-2xl shadow-emerald-500/40' 
+              ? 'p-[1.5px] overflow-hidden shadow-xl shadow-emerald-500/30' 
               : ''
           }`}>
             {isCurrentTurn && localPlayer.isAlive && (
-              <div className="absolute -inset-[150%] bg-[conic-gradient(from_0deg,#10b981,#ffffff,#06b6d4,#ffffff,#10b981)] animate-spin-border pointer-events-none" />
+              <div className="absolute -inset-[150%] bg-[conic-gradient(from_0deg,#10b981,#ffffff,#06b6d4,#ffffff,#10b981)] animate-spin-border pointer-events-none opacity-90" />
             )}
-            <div className="relative z-10 rounded-[13px] overflow-hidden bg-dark-950">
+            <div className="relative z-10 rounded-[14.5px] overflow-hidden bg-dark-950">
               <CardComponent
                 card={gameState.drawPile[0] || { type: 'EXPLODING_KITTEN', title: 'Empty', subtitle: '', ruleText: '', description: '', category: 'special', colorScheme: 'black', id: 'empty' }}
+                lang={lang}
                 isFaceDown
                 onClick={isCurrentTurn && localPlayer.isAlive ? handleDrawCardAnimated : undefined}
                 disabled={!isCurrentTurn || !localPlayer.isAlive}
                 size="md"
               >
-                {/* Centered Draw Button inside Draw Pile (Clean solid button without border/spin) */}
+                {/* Base Draw Button inside Draw Pile */}
                 {isCurrentTurn && localPlayer.isAlive && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDrawCardAnimated();
                     }}
-                    className="w-full py-2.5 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-heading font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 touch-btn transition-colors shadow-lg"
+                    className="w-full py-2 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-heading font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 touch-btn transition-colors shadow-xl border border-emerald-300/40"
                   >
-                    <Flame size={15} className="text-amber-300 animate-bounce" />
-                    <span>Draw</span>
+                    <Flame size={14} className="text-amber-300 animate-bounce" />
+                    <span>{t.drawCard || (lang === 'ITA' ? 'Pesca' : 'Draw')}</span>
                   </button>
                 )}
               </CardComponent>
             </div>
           </div>
           <span className="text-xs font-mono font-extrabold text-brand-400 bg-dark-900 px-3 py-0.5 rounded-full border border-slate-800 shadow-md">
-            {gameState.drawPile.length} {t.cardsLeft || (lang === 'ITA' ? 'carte rimaste' : 'cards left')}
+            {gameState.drawPile.length} {t.cardsLeft || (lang === 'ITA' ? 'carte' : 'cards')}
           </span>
         </div>
 
@@ -441,11 +446,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {/* Bottom Hand Carousel */}
       <HandCarousel
         hand={localPlayer.hand}
+        lang={lang}
         isCurrentTurn={isCurrentTurn}
         onPlayCard={handlePlayCardSubmit}
         turnsLeft={localPlayer.turnsLeft}
         disabled={!localPlayer.isAlive || gameState.phase !== 'PLAYING'}
         truceActive={gameState.truceState?.active}
+        last3PlayedCards={gameState.discardPile.slice(0, 3)}
       />
 
       {/* Reworked Action Log Modal */}

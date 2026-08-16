@@ -29,6 +29,9 @@ module.exports = {
       fontFamily: {
         sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
         heading: ['Outfit', 'sans-serif'],
+        comic: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'cursive', 'sans-serif'],
+        cardTitle: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'sans-serif'],
+        cardBody: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'sans-serif'],
       }
     },
   },

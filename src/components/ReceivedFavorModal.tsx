@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Card } from '../types/game';
+import { Language } from '../lib/i18n';
 import { CardComponent } from './CardComponent';
 import { Gift, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -8,12 +9,14 @@ interface ReceivedFavorModalProps {
   giverName: string;
   card: Card;
   onClose: () => void;
+  lang?: Language;
 }
 
 export const ReceivedFavorModal: React.FC<ReceivedFavorModalProps> = ({
   giverName,
   card,
-  onClose
+  onClose,
+  lang = 'EN'
 }) => {
   // Auto dismiss after 3.5s if not closed manually
   useEffect(() => {
@@ -44,10 +47,10 @@ export const ReceivedFavorModal: React.FC<ReceivedFavorModalProps> = ({
           </div>
           
           <h3 className="font-heading font-black text-lg text-white uppercase tracking-tight flex items-center gap-1">
-            <Sparkles size={16} className="text-amber-400" /> Card Received!
+            <Sparkles size={16} className="text-amber-400" /> {lang === 'ITA' ? 'Carta Ricevuta!' : 'Card Received!'}
           </h3>
           <p className="text-xs font-bold text-slate-300">
-            <strong className="text-cyan-400">{giverName}</strong> handed you this card:
+            <strong className="text-cyan-400">{giverName}</strong> {lang === 'ITA' ? 'ti ha dato questa carta:' : 'handed you this card:'}
           </p>
         </div>
 
@@ -58,7 +61,7 @@ export const ReceivedFavorModal: React.FC<ReceivedFavorModalProps> = ({
           transition={{ duration: 0.6, ease: 'easeOut' }}
           className="my-1 z-10 shadow-2xl"
         >
-          <CardComponent card={card} size="lg" />
+          <CardComponent card={card} lang={lang} size="lg" />
         </motion.div>
 
         {/* Action Button */}

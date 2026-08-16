@@ -39,8 +39,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-dark-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col gap-4">
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm bg-dark-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col gap-4"
+      >
         
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -141,16 +147,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Credits */}
-        <div className="p-3 bg-dark-800/40 border border-slate-800 rounded-xl flex flex-col gap-1.5">
-          <span className="text-xs font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <Info size={14} className="text-brand-500" /> {t.credits}
-          </span>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            {t.creditsText}
-          </p>
-        </div>
-
         {/* Quit Game Action (if in active game) */}
         {onQuitGame && (
           <button
@@ -164,14 +160,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>{t.quitGame}</span>
           </button>
         )}
-
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-extrabold rounded-xl transition-colors"
-        >
-          {t.close}
-        </button>
 
       </div>
     </div>
