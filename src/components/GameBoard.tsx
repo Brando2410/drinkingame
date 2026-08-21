@@ -1,8 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { GameState, Player, Card } from '../types/game';
 import { Language, translations } from '../lib/i18n';
-import { PlayerAvatar } from './PlayerAvatar';
-import { AvatarFrame } from './AvatarFrame';
 import { CardComponent } from './CardComponent';
 import { HandCarousel } from './HandCarousel';
 import { ActionLog } from './ActionLog';
@@ -125,17 +123,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     prevAlivePlayerIdsRef.current = currentAliveIds;
   }, [gameState.players]);
 
-  const avatarContainerRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll avatar container to keep current turn player smoothly framed and in view
-  useEffect(() => {
-    if (!gameState) return;
-    const activeAvatarEl = document.getElementById(`player_avatar_${gameState.currentTurnPlayerId}`);
-    if (activeAvatarEl && avatarContainerRef.current) {
-      activeAvatarEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-    }
-  }, [gameState.currentTurnPlayerId]);
-
   // Trigger Haptic Vibration when turn starts or Exploding Kitten is drawn
   useEffect(() => {
     if (!gameState) return;
@@ -239,13 +226,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
 
   const topDiscardCard = gameState.discardPile[0];
-
-  // Stable Avatar Ordering: Alive players stay in fixed initial order, dead players move to the end!
-  const orderedPlayers = useMemo(() => {
-    const alivePlayers = gameState.players.filter(p => p.isAlive);
-    const deadPlayers = gameState.players.filter(p => !p.isAlive);
-    return [...alivePlayers, ...deadPlayers];
-  }, [gameState.players]);
 
   const executePlayCard = (cardIds: string[], targetId?: string) => {
     const playedCard = localPlayer?.hand.find(c => cardIds.includes(c.id));
@@ -364,28 +344,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      {/* All Players Row (Stable Fixed Order, Active Turn Player Framed & Auto-scrolled) */}
-      <div className="w-full max-w-md px-3 pt-1 shrink-0 z-10">
-        <div ref={avatarContainerRef} className="flex items-center gap-3 overflow-x-auto pt-3 pb-1 px-1 no-scrollbar scroll-smooth">
-          <AnimatePresence mode="popLayout">
-            {orderedPlayers.map(p => (
-              <motion.div
-                key={p.id}
-                id={`player_avatar_${p.id}`}
-                layout
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                className="shrink-0"
-              >
-                <PlayerAvatar player={p} />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      </div>
-
       {/* Center Poker Table Area */}
       <div className="w-full max-w-md my-auto px-4 py-1 flex items-center justify-around shrink-0 z-10">
         
@@ -397,21 +355,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             title={lang === 'ITA' ? 'Vedi carte scartate' : 'View discard pile'}
           >
             {topDiscardCard ? (
-              <>
-                <CardComponent card={topDiscardCard} lang={lang} size="md" disabled />
-                {topDiscardCard.playedByPlayerName && (
-                  <div
-                    title={`Played by ${topDiscardCard.playedByPlayerName}`}
-                    className="absolute -top-3 -right-3 z-30 pointer-events-none"
-                  >
-                    <AvatarFrame
-                      avatarColor={topDiscardCard.playedByAvatarColor}
-                      name={topDiscardCard.playedByPlayerName}
-                      size="sm"
-                    />
-                  </div>
-                )}
-              </>
+              <CardComponent card={topDiscardCard} lang={lang} size="md" disabled />
             ) : (
               <div className="w-32 h-48 rounded-2xl border-2 border-dashed border-slate-800/80 bg-dark-950/40 flex flex-col items-center justify-center text-slate-600 text-xs italic font-bold">
                 Empty

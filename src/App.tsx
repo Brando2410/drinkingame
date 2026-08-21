@@ -25,7 +25,6 @@ import { realtime, NetworkMessage } from './lib/realtime';
 import { saveActiveSession, loadActiveSession, clearActiveSession, ActiveSession } from './lib/session';
 import { preloadImage, prefetchResource, runWhenIdle } from './lib/preload';
 import cardBackImg from './assets/cards/card_back.jpg';
-import defaultCardImg from './assets/cards/default_card.jpg';
 import explosionVideoUrl from './assets/rendi_la_faccia_un_po_piu_ador.mp4';
 import { SettingsModal } from './components/SettingsModal';
 import { CreateLobbyModal } from './components/CreateLobbyModal';
@@ -89,13 +88,12 @@ export function App() {
     gameStateRef.current = gameState;
   }, [gameState]);
 
-  // Warm the browser's cache for the two card images every game needs
-  // (face-down back + generic fallback) once the menu is idle, so by the
-  // time GameBoard's chunk loads they're already cached instead of racing it.
+  // Warm the browser's cache for the face-down card back (the only
+  // remaining card image) once the menu is idle, so by the time GameBoard's
+  // chunk loads it's already cached instead of racing it.
   useEffect(() => {
     runWhenIdle(() => {
       preloadImage(cardBackImg);
-      preloadImage(defaultCardImg);
     });
   }, []);
 
