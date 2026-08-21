@@ -58,6 +58,9 @@ class RealtimeEngine {
   private lobbyListListeners: Set<LobbyListHandler> = new Set();
   private lastKnownLobbies: Map<string, GameLobby> = new Map();
   private pendingChunks: Map<string, Map<number, string>> = new Map();
+  // Messages sent right after initRoom() (e.g. reconnect flow) can race the
+  // presence channel's own subscribe handshake — queue them until it's ready.
+  private outbox: NetworkMessage[] = [];
 
   private ensurePusher(): Pusher {
     if (this.pusher) return this.pusher;
@@ -224,6 +227,7 @@ class RealtimeEngine {
     this.roomId = roomId;
     this.localPlayerId = player.id;
     this.isHost = isHost;
+    this.outbox = [];
 
     const channelName = `presence-room-${roomId}`;
     // The newcomer's full Player object travels as presence member info so
@@ -250,6 +254,12 @@ class RealtimeEngine {
         this.notifyListeners({ type: 'JOIN_LOBBY', player: member.info }, member.id);
       }
     });
+
+    // Subscribing (auth round trip) is async — anything sent before this
+    // fires would be silently dropped by Pusher, so flush the outbox here.
+    channel.bind('pusher:subscription_succeeded', () => {
+      this.flushOutbox();
+    });
   }
 
   /**
@@ -259,6 +269,26 @@ class RealtimeEngine {
    * reassembled on the receiving end (see handleIncomingChunk).
    */
   public send(msg: NetworkMessage) {
+    if (!this.localPlayerId || !this.roomChannel) return;
+
+    if (!this.roomChannel.subscribed) {
+      // Subscription (and its auth handshake) hasn't completed yet —
+      // queue it, pusher:subscription_succeeded will flush it shortly.
+      this.outbox.push(msg);
+      return;
+    }
+
+    this.sendNow(msg);
+  }
+
+  private flushOutbox() {
+    if (this.outbox.length === 0) return;
+    const queued = this.outbox;
+    this.outbox = [];
+    queued.forEach(msg => this.sendNow(msg));
+  }
+
+  private sendNow(msg: NetworkMessage) {
     if (!this.localPlayerId || !this.roomChannel) return;
 
     const payload = JSON.stringify({ msg, senderId: this.localPlayerId });
@@ -338,6 +368,7 @@ class RealtimeEngine {
     this.isHost = false;
     this.messageListeners.clear();
     this.pendingChunks.clear();
+    this.outbox = [];
   }
 }
 
