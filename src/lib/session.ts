@@ -17,7 +17,7 @@ export function saveActiveSession(gameState: GameState, player: Player): void {
       player,
       gameState
     };
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch (e) {
     console.error('Failed to save session', e);
   }
@@ -25,7 +25,7 @@ export function saveActiveSession(gameState: GameState, player: Player): void {
 
 export function loadActiveSession(): ActiveSession | null {
   try {
-    const saved = localStorage.getItem(SESSION_KEY);
+    const saved = sessionStorage.getItem(SESSION_KEY);
     return saved ? JSON.parse(saved) : null;
   } catch {
     return null;
@@ -34,7 +34,7 @@ export function loadActiveSession(): ActiveSession | null {
 
 export function clearActiveSession(): void {
   try {
-    localStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
   } catch (e) {
     console.error('Failed to clear session', e);
   }

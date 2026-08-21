@@ -150,20 +150,22 @@ export function App() {
       }
 
       if (msg.type === 'PAUSE_GAME') {
-        setGameState(prev => prev ? {
-          ...prev,
-          isPaused: true,
-          disconnectedPlayerName: msg.playerName
-        } : prev);
+        setGameState(prev => {
+          if (!prev) return prev;
+          const next = { ...prev, isPaused: true, disconnectedPlayerName: msg.playerName };
+          gameStateRef.current = next;
+          return next;
+        });
         return;
       }
 
       if (msg.type === 'RESUME_GAME') {
-        setGameState(prev => prev ? {
-          ...prev,
-          isPaused: false,
-          disconnectedPlayerName: null
-        } : prev);
+        setGameState(prev => {
+          if (!prev) return prev;
+          const next = { ...prev, isPaused: false, disconnectedPlayerName: null };
+          gameStateRef.current = next;
+          return next;
+        });
         return;
       }
 
@@ -334,13 +336,17 @@ export function App() {
   };
 
   const handleJoinRoomById = (roomId: string) => {
-    realtime.initRoom(roomId, localPlayer, false);
+    // Always join as a fresh non-host, even if this tab previously hosted
+    // or was ready in an earlier lobby — never trust leftover local state.
+    const joiningPlayer: Player = { ...localPlayer, isHost: false, isReady: false };
+    setLocalPlayer(joiningPlayer);
+    realtime.initRoom(roomId, joiningPlayer, false);
     // Local placeholder until the host's authoritative SYNC_STATE arrives
     // (sent automatically in response to this client's presence join).
-    const placeholder = createInitialState(roomId, localPlayer, `Room ${roomId}`);
+    const placeholder = createInitialState(roomId, joiningPlayer, `Room ${roomId}`);
     gameStateRef.current = placeholder;
     setGameState(placeholder);
-    saveActiveSession(placeholder, localPlayer);
+    saveActiveSession(placeholder, joiningPlayer);
     setShowJoinModal(false);
   };
 
@@ -357,9 +363,14 @@ export function App() {
     gameStateRef.current = restoredState;
     setGameState(restoredState);
     realtime.initRoom(savedSession.roomId, savedSession.player, savedSession.player.isHost);
+
+    // Tell everyone (including the host) that this player is back, so the
+    // game drops out of "paused" regardless of who disconnected.
+    realtime.send({ type: 'RESUME_GAME', playerName: savedSession.player.name });
+
     if (savedSession.player.isHost) {
-      // The host's own copy is authoritative — broadcast it so everyone
-      // else's UI drops out of the "paused" state too.
+      // The host's own copy is authoritative — broadcast it too so everyone
+      // is fully in sync, not just un-paused.
       realtime.send({ type: 'SYNC_STATE', state: restoredState });
     } else {
       // Non-host: our local copy may be stale — ask the host for the
@@ -387,6 +398,8 @@ export function App() {
     setSavedSession(null);
     realtime.leave();
     setGameState(null);
+    // Never carry host/ready status over into the next lobby this tab joins or creates.
+    setLocalPlayer(prev => ({ ...prev, isHost: false, isReady: false }));
   };
 
   const handleUpdateProfile = (name: string, avatarColor: string) => {
@@ -550,6 +563,7 @@ export function App() {
     setSavedSession(null);
     realtime.leave();
     setGameState(null);
+    setLocalPlayer(prev => ({ ...prev, isHost: false, isReady: false }));
   };
 
   // Screen 1: Main Menu
