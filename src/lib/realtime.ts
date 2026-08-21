@@ -1,151 +1,262 @@
-import { GameState, Player, Card, CardType } from '../types/game';
+import Pusher, { PresenceChannel } from 'pusher-js';
+import { GameState, Player, Card, GameLobby } from '../types/game';
 
 export type NetworkMessage =
   | { type: 'JOIN_LOBBY'; player: Player }
+  | { type: 'PLAYER_LEAVE'; playerId: string }
   | { type: 'TOGGLE_READY'; playerId: string }
-  | { type: 'TOGGLE_DRINKING_MODE'; enabled: boolean }
-  | { type: 'START_GAME' }
+  | { type: 'UPDATE_PROFILE'; playerId: string; name: string; avatarColor: string }
+  | { type: 'REQUEST_SYNC' }
   | { type: 'SYNC_STATE'; state: GameState }
   | { type: 'PLAY_CARD'; playerId: string; cardIds: string[]; targetId?: string }
   | { type: 'DRAW_CARD'; playerId: string }
   | { type: 'DEFUSE_KITTEN'; playerId: string; insertPosition: number }
   | { type: 'RESPOND_FAVOR'; playerId: string; cardId: string }
   | { type: 'CLOSE_SEE_FUTURE'; playerId: string }
-  | { type: 'PLAYER_LEAVE'; playerId: string }
+  | { type: 'REORDER_ALTER_FUTURE'; playerId: string; cards: Card[] }
+  | { type: 'CLOSE_TREASURY'; playerId: string }
+  | { type: 'PLAY_NOPE'; playerId: string; nopeCardId: string }
+  | { type: 'PASS_NOPE'; playerId: string }
+  | { type: 'CLEAR_RECEIVED_FAVOR'; playerId: string }
+  | { type: 'ACKNOWLEDGE_ELIMINATION'; playerId: string }
+  | { type: 'QUIT_GAME'; playerId: string }
   | { type: 'PAUSE_GAME'; playerName: string }
   | { type: 'RESUME_GAME'; playerName: string };
 
 type MessageHandler = (msg: NetworkMessage, senderId: string) => void;
+type LobbyListHandler = (lobbies: GameLobby[]) => void;
+
+const PUSHER_KEY = import.meta.env.VITE_PUSHER_KEY;
+const PUSHER_CLUSTER = import.meta.env.VITE_PUSHER_CLUSTER;
+
+const PUBLIC_LOBBIES_CHANNEL = 'presence-public-lobbies';
+
+interface LobbyMemberInfo {
+  kind: 'lobby' | 'watcher';
+  lobby?: GameLobby;
+}
 
 class RealtimeEngine {
+  private pusher: Pusher | null = null;
   private roomId: string | null = null;
   private localPlayerId: string | null = null;
   private isHost: boolean = false;
-  private broadcastChannel: BroadcastChannel | null = null;
+  private roomChannel: PresenceChannel | null = null;
+  private lobbiesChannel: PresenceChannel | null = null;
+  private authContext: Map<string, { user_id: string; user_info: unknown }> = new Map();
   private messageListeners: Set<MessageHandler> = new Set();
-  private peer: unknown = null;
-  private connections: Map<string, unknown> = new Map();
+  private lobbyListListeners: Set<LobbyListHandler> = new Set();
+  private lastKnownLobbies: Map<string, GameLobby> = new Map();
+
+  private ensurePusher(): Pusher {
+    if (this.pusher) return this.pusher;
+
+    if (!PUSHER_KEY || !PUSHER_CLUSTER) {
+      console.warn('[Realtime] Missing VITE_PUSHER_KEY / VITE_PUSHER_CLUSTER env vars — realtime features are disabled.');
+    }
+
+    this.pusher = new Pusher(PUSHER_KEY || '', {
+      cluster: PUSHER_CLUSTER || 'eu',
+      channelAuthorization: {
+        endpoint: '/api/pusher-auth',
+        transport: 'ajax',
+        customHandler: ({ socketId, channelName }, callback) => {
+          const ctx = this.authContext.get(channelName);
+          fetch('/api/pusher-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              socket_id: socketId,
+              channel_name: channelName,
+              user_id: ctx?.user_id,
+              user_info: ctx?.user_info
+            })
+          })
+            .then((r) => {
+              if (!r.ok) throw new Error(`Auth failed with status ${r.status}`);
+              return r.json();
+            })
+            .then((data) => callback(null, data))
+            .catch((err) => callback(err, null));
+        }
+      }
+    });
+
+    return this.pusher;
+  }
+
+  private notifyLobbyListeners() {
+    const list = Array.from(this.lastKnownLobbies.values());
+    this.lobbyListListeners.forEach((handler) => handler(list));
+  }
 
   /**
-   * Initialize a room connection
+   * Open the connection and start tracking the public lobby list.
+   * Safe to call multiple times; only sets up once.
+   */
+  public connect() {
+    if (this.lobbiesChannel) return;
+
+    // Anonymous watcher identity for browsing the public lobby list.
+    const watcherId = `watcher_${Math.random().toString(36).slice(2, 10)}`;
+    this.subscribeToLobbiesChannel({
+      user_id: watcherId,
+      user_info: { kind: 'watcher' } as LobbyMemberInfo
+    });
+  }
+
+  private subscribeToLobbiesChannel(auth: { user_id: string; user_info: LobbyMemberInfo }) {
+    this.authContext.set(PUBLIC_LOBBIES_CHANNEL, auth);
+
+    if (this.lobbiesChannel) {
+      this.ensurePusher().unsubscribe(PUBLIC_LOBBIES_CHANNEL);
+      this.lobbiesChannel = null;
+    }
+
+    const channel = this.ensurePusher().subscribe(PUBLIC_LOBBIES_CHANNEL) as PresenceChannel;
+    this.lobbiesChannel = channel;
+
+    channel.bind('pusher:subscription_succeeded', () => {
+      this.lastKnownLobbies.clear();
+      channel.members.each((member: { info: LobbyMemberInfo }) => {
+        if (member.info?.kind === 'lobby' && member.info.lobby) {
+          this.lastKnownLobbies.set(member.info.lobby.id, member.info.lobby);
+        }
+      });
+      this.notifyLobbyListeners();
+    });
+
+    channel.bind('pusher:member_added', (member: { info: LobbyMemberInfo }) => {
+      if (member.info?.kind === 'lobby' && member.info.lobby) {
+        this.lastKnownLobbies.set(member.info.lobby.id, member.info.lobby);
+        this.notifyLobbyListeners();
+      }
+    });
+
+    channel.bind('pusher:member_removed', (member: { info: LobbyMemberInfo }) => {
+      if (member.info?.kind === 'lobby' && member.info.lobby) {
+        this.lastKnownLobbies.delete(member.info.lobby.id);
+        this.notifyLobbyListeners();
+      }
+    });
+
+    channel.bind('client-lobby-meta-update', (lobby: GameLobby) => {
+      if (this.lastKnownLobbies.has(lobby.id)) {
+        this.lastKnownLobbies.set(lobby.id, lobby);
+        this.notifyLobbyListeners();
+      }
+    });
+  }
+
+  /**
+   * Re-emit the last known lobby snapshot (e.g. when the Join modal opens).
+   */
+  public requestLobbyList() {
+    this.notifyLobbyListeners();
+  }
+
+  public onLobbyListUpdate(handler: LobbyListHandler) {
+    this.lobbyListListeners.add(handler);
+    return () => {
+      this.lobbyListListeners.delete(handler);
+    };
+  }
+
+  /**
+   * Publish a lobby to the public "Join Lobby" list (host only). Re-subscribes
+   * this client's presence membership on the lobbies channel carrying the
+   * lobby metadata as member info.
+   */
+  public registerLobby(lobby: GameLobby) {
+    this.subscribeToLobbiesChannel({
+      user_id: lobby.id,
+      user_info: { kind: 'lobby', lobby } as LobbyMemberInfo
+    });
+  }
+
+  /**
+   * Patch a previously registered lobby's metadata (player count, deck, ...).
+   */
+  public updateLobby(roomId: string, patch: Partial<GameLobby>) {
+    const existing = this.lastKnownLobbies.get(roomId);
+    if (!existing || !this.lobbiesChannel) return;
+
+    const updated: GameLobby = { ...existing, ...patch };
+    this.lastKnownLobbies.set(roomId, updated);
+    this.notifyLobbyListeners();
+
+    try {
+      this.lobbiesChannel.trigger('client-lobby-meta-update', updated);
+    } catch (e) {
+      console.warn('[Realtime] Failed to broadcast lobby update:', e);
+    }
+  }
+
+  /**
+   * Remove a lobby from the public list (game started / host closed it).
+   */
+  public unregisterLobby(roomId: string) {
+    if (this.lobbiesChannel && this.lastKnownLobbies.has(roomId)) {
+      this.ensurePusher().unsubscribe(PUBLIC_LOBBIES_CHANNEL);
+      this.lobbiesChannel = null;
+      this.lastKnownLobbies.delete(roomId);
+      this.notifyLobbyListeners();
+      // Re-subscribe as a plain watcher so the list keeps updating live.
+      this.connect();
+    }
+  }
+
+  /**
+   * Join a room's realtime channel (game lobby + in-match relay).
    */
   public initRoom(roomId: string, player: Player, isHost: boolean) {
     this.roomId = roomId;
     this.localPlayerId = player.id;
     this.isHost = isHost;
 
-    // 1. Setup local BroadcastChannel for multi-tab / local testing
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      if (this.broadcastChannel) {
-        this.broadcastChannel.close();
-      }
-      this.broadcastChannel = new BroadcastChannel(`boozy_kitten_room_${roomId}`);
-      this.broadcastChannel.onmessage = (event) => {
-        const { msg, senderId } = event.data;
-        if (senderId !== this.localPlayerId) {
-          this.notifyListeners(msg, senderId);
-        }
-      };
+    const channelName = `presence-room-${roomId}`;
+    // The newcomer's full Player object travels as presence member info so
+    // existing members (the host) can add it to the authoritative player list
+    // as soon as the subscription completes — no extra round trip needed.
+    this.authContext.set(channelName, {
+      user_id: player.id,
+      user_info: player
+    });
+
+    if (this.roomChannel) {
+      this.ensurePusher().unsubscribe(this.roomChannel.name);
     }
 
-    // 2. Setup WebRTC / PeerJS for cross-device online multiplayer
-    this.setupPeerJS(roomId, player.id, isHost);
-  }
+    const channel = this.ensurePusher().subscribe(channelName) as PresenceChannel;
+    this.roomChannel = channel;
 
-  private setupPeerJS(roomId: string, playerId: string, isHost: boolean) {
-    if (typeof window === 'undefined') return;
+    channel.bind('client-game-message', (payload: { msg: NetworkMessage; senderId: string }) => {
+      if (payload.senderId !== this.localPlayerId) {
+        this.notifyListeners(payload.msg, payload.senderId);
+      }
+    });
 
-    // Dynamically import PeerJS if available
-    import('peerjs')
-      .then(({ Peer }) => {
-        const peerId = isHost ? `bk_host_${roomId}` : `bk_player_${playerId}`;
-        
-        try {
-          const peerInstance = new Peer(peerId, {
-            debug: 1,
-            config: {
-              iceServers: [
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' }
-              ]
-            }
-          });
-
-          this.peer = peerInstance;
-
-          peerInstance.on('open', (id) => {
-            console.log('[Realtime] Peer connection active with ID:', id);
-
-            // If player (not host), connect to host peer
-            if (!isHost) {
-              const hostPeerId = `bk_host_${roomId}`;
-              const conn = peerInstance.connect(hostPeerId, { reliable: true });
-
-              conn.on('open', () => {
-                console.log('[Realtime] Connected to Host:', hostPeerId);
-                this.connections.set('host', conn);
-              });
-
-              conn.on('data', (data) => {
-                const { msg, senderId } = data as { msg: NetworkMessage; senderId: string };
-                this.notifyListeners(msg, senderId);
-              });
-            }
-          });
-
-          // If Host, listen for incoming player connections
-          if (isHost) {
-            peerInstance.on('connection', (conn) => {
-              console.log('[Realtime] Incoming connection from player peer');
-
-              conn.on('data', (data) => {
-                const { msg, senderId } = data as { msg: NetworkMessage; senderId: string };
-                this.notifyListeners(msg, senderId);
-              });
-
-              conn.on('close', () => {
-                console.log('[Realtime] Connection closed');
-              });
-            });
-          }
-
-          peerInstance.on('error', (err) => {
-            console.warn('[Realtime] PeerJS info:', err.type);
-          });
-        } catch (err) {
-          console.warn('[Realtime] PeerJS initialization fallback active', err);
-        }
-      })
-      .catch((err) => {
-        console.warn('[Realtime] PeerJS module fallback active', err);
-      });
+    channel.bind('pusher:member_added', (member: { id: string; info: Player }) => {
+      if (member.id !== this.localPlayerId) {
+        this.notifyListeners({ type: 'JOIN_LOBBY', player: member.info }, member.id);
+      }
+    });
   }
 
   /**
-   * Broadcast message to all room members
+   * Broadcast message to all room members.
    */
   public send(msg: NetworkMessage) {
-    if (!this.localPlayerId) return;
+    if (!this.localPlayerId || !this.roomChannel) return;
 
-    // 1. Broadcast via local channel
-    if (this.broadcastChannel) {
-      this.broadcastChannel.postMessage({
+    try {
+      this.roomChannel.trigger('client-game-message', {
         msg,
         senderId: this.localPlayerId
       });
+    } catch (e) {
+      console.warn('[Realtime] Send error:', e);
     }
-
-    // 2. Broadcast via PeerJS connections
-    this.connections.forEach((conn) => {
-      try {
-        (conn as { send: (data: unknown) => void }).send({
-          msg,
-          senderId: this.localPlayerId
-        });
-      } catch (e) {
-        console.warn('[Realtime] Send error:', e);
-      }
-    });
   }
 
   /**
@@ -163,11 +274,13 @@ class RealtimeEngine {
   }
 
   public leave() {
-    if (this.broadcastChannel) {
-      this.broadcastChannel.close();
-      this.broadcastChannel = null;
+    if (this.roomChannel) {
+      this.ensurePusher().unsubscribe(this.roomChannel.name);
+      this.roomChannel = null;
     }
-    this.connections.clear();
+    this.roomId = null;
+    this.localPlayerId = null;
+    this.isHost = false;
     this.messageListeners.clear();
   }
 }

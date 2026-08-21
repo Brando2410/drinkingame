@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { GameState, Player, GameLobby, Card } from './types/game';
 import { Language, translations } from './lib/i18n';
 import { 
@@ -55,13 +55,66 @@ export function App() {
     isBot: false
   });
 
-  const [activeLobbies] = useState<GameLobby[]>([]);
+  const [activeLobbies, setActiveLobbies] = useState<GameLobby[]>([]);
+  const isHostRef = useRef(localPlayer.isHost);
+  const gameStateRef = useRef(gameState);
 
   // Modals state
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showCollectionModal, setShowCollectionModal] = useState(false);
+
+  // Keep refs of host status & latest game state for use inside stable
+  // network message handlers (subscribed once, so their closures go stale)
+  useEffect(() => {
+    isHostRef.current = localPlayer.isHost;
+  }, [localPlayer.isHost]);
+
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
+
+  /**
+   * Host-authoritative state mutation: the host is the only client that ever
+   * runs game logic. It applies the reducer to the latest known state,
+   * broadcasts the result to every other player, and commits it locally.
+   * Non-host clients never call this directly — they send an action request
+   * instead and wait for the resulting SYNC_STATE to arrive.
+   */
+  const applyHostAction = (updater: (state: GameState) => GameState) => {
+    const current = gameStateRef.current;
+    if (!current) return;
+    const next = updater(current);
+    gameStateRef.current = next;
+    realtime.send({ type: 'SYNC_STATE', state: next });
+    setGameState(next);
+  };
+
+  // Open the realtime relay connection and keep the public lobby list in sync
+  useEffect(() => {
+    realtime.connect();
+    realtime.requestLobbyList();
+    const unsub = realtime.onLobbyListUpdate(setActiveLobbies);
+    return () => unsub();
+  }, []);
+
+  // Refresh the lobby list whenever the "Join Lobby" browser is opened
+  useEffect(() => {
+    if (showJoinModal) {
+      realtime.requestLobbyList();
+    }
+  }, [showJoinModal]);
+
+  // Host: keep the publicly listed lobby metadata (player count, deck) in sync
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'LOBBY' || !localPlayer.isHost) return;
+    realtime.updateLobby(gameState.roomId, {
+      playerCount: gameState.players.length,
+      deckName: gameState.selectedDeckName,
+      drinkingMode: gameState.partyModeDrinking
+    });
+  }, [gameState, localPlayer.isHost]);
 
   // Save Session when active in game or lobby
   useEffect(() => {
@@ -91,27 +144,109 @@ export function App() {
   useEffect(() => {
     const unsub = realtime.onMessage((msg) => {
       if (msg.type === 'SYNC_STATE') {
+        gameStateRef.current = msg.state;
         setGameState(msg.state);
-      } else if (msg.type === 'PAUSE_GAME') {
+        return;
+      }
+
+      if (msg.type === 'PAUSE_GAME') {
         setGameState(prev => prev ? {
           ...prev,
           isPaused: true,
           disconnectedPlayerName: msg.playerName
         } : prev);
-      } else if (msg.type === 'RESUME_GAME') {
+        return;
+      }
+
+      if (msg.type === 'RESUME_GAME') {
         setGameState(prev => prev ? {
           ...prev,
           isPaused: false,
           disconnectedPlayerName: null
         } : prev);
+        return;
+      }
+
+      // Every other message type is an action request that only the host
+      // is allowed to apply; everyone else's copy of these events is ignored.
+      if (!isHostRef.current) return;
+
+      switch (msg.type) {
+        case 'JOIN_LOBBY':
+          applyHostAction(state => addPlayerToLobby(state, msg.player));
+          break;
+        case 'PLAYER_LEAVE':
+          applyHostAction(state => removePlayerFromLobby(state, msg.playerId));
+          break;
+        case 'TOGGLE_READY':
+          applyHostAction(state => togglePlayerReady(state, msg.playerId));
+          break;
+        case 'UPDATE_PROFILE':
+          applyHostAction(state => ({
+            ...state,
+            players: state.players.map(p =>
+              p.id === msg.playerId ? { ...p, name: msg.name, avatarColor: msg.avatarColor } : p
+            )
+          }));
+          break;
+        case 'PLAY_CARD':
+          applyHostAction(state => handlePlayCard(state, msg.playerId, msg.cardIds, msg.targetId));
+          break;
+        case 'DRAW_CARD':
+          applyHostAction(state => handleDrawCard(state, msg.playerId));
+          break;
+        case 'DEFUSE_KITTEN':
+          applyHostAction(state => handleDefuseKitten(state, msg.playerId, msg.insertPosition));
+          break;
+        case 'RESPOND_FAVOR':
+          applyHostAction(state => handleRespondFavor(state, msg.playerId, msg.cardId));
+          break;
+        case 'CLOSE_SEE_FUTURE':
+          applyHostAction(state => handleCloseSeeFuture(state));
+          break;
+        case 'REORDER_ALTER_FUTURE':
+          applyHostAction(state => handleReorderAlterFuture(state, msg.cards));
+          break;
+        case 'CLOSE_TREASURY':
+          applyHostAction(state => handleCloseTreasuryModal(state));
+          break;
+        case 'PLAY_NOPE':
+          applyHostAction(state => handlePlayNope(state, msg.playerId, msg.nopeCardId));
+          break;
+        case 'PASS_NOPE':
+          applyHostAction(state => handleResolveNopeWindow(state));
+          break;
+        case 'CLEAR_RECEIVED_FAVOR':
+          applyHostAction(state => clearReceivedFavorCard(state, msg.playerId));
+          break;
+        case 'ACKNOWLEDGE_ELIMINATION':
+          applyHostAction(state => ({
+            ...state,
+            phase: 'PLAYING',
+            defusingState: null,
+            players: state.players.map(p =>
+              p.id === msg.playerId ? { ...p, isAlive: false, hand: [] } : p
+            )
+          }));
+          break;
+        case 'QUIT_GAME':
+          applyHostAction(state => handleQuitGame(state, msg.playerId));
+          break;
+        case 'REQUEST_SYNC':
+          if (gameStateRef.current) {
+            realtime.send({ type: 'SYNC_STATE', state: gameStateRef.current });
+          }
+          break;
       }
     });
     return () => unsub();
   }, []);
 
   // Automatic Bot Turn AI Runner (Paused when game is paused)
+  // Host-only: every client would otherwise run its own independent
+  // simulation and drift apart (bot moves, random defuse/nope outcomes, ...).
   useEffect(() => {
-    if (!gameState || gameState.phase === 'GAME_OVER' || gameState.isPaused) return;
+    if (!gameState || !localPlayer.isHost || gameState.phase === 'GAME_OVER' || gameState.isPaused) return;
 
     const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
     const isBotTurn = currentTurnPlayer?.isBot && currentTurnPlayer.isAlive;
@@ -123,48 +258,48 @@ export function App() {
     if (!isBotTurn && !isBotDefusing && !isBotFavor && !isBotFuture && !isBotNope) return;
 
     const timer = setTimeout(() => {
-      setGameState(prev => prev ? processBotTurn(prev) : prev);
+      applyHostAction(state => processBotTurn(state));
     }, 1100);
 
     return () => clearTimeout(timer);
-  }, [gameState]);
+  }, [gameState, localPlayer.isHost]);
 
-  // Automatic Defuse Window Countdown Resolver (10s auto-insert fallback)
+  // Automatic Defuse Window Countdown Resolver (10s auto-insert fallback) — host-only
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'DEFUSING' || !gameState.defusingState) return;
+    if (!gameState || !localPlayer.isHost || gameState.phase !== 'DEFUSING' || !gameState.defusingState) return;
 
-    const delayMs = gameState.defusingState.expiresAt 
+    const delayMs = gameState.defusingState.expiresAt
       ? Math.max(100, gameState.defusingState.expiresAt - Date.now())
       : 10000;
 
     const timer = setTimeout(() => {
-      setGameState(prev => {
-        if (!prev || prev.phase !== 'DEFUSING' || !prev.defusingState) return prev;
-        const randomPos = Math.floor(Math.random() * (prev.drawPile.length + 1));
-        return handleDefuseKitten(prev, prev.defusingState.playerId, randomPos);
+      applyHostAction(state => {
+        if (state.phase !== 'DEFUSING' || !state.defusingState) return state;
+        const randomPos = Math.floor(Math.random() * (state.drawPile.length + 1));
+        return handleDefuseKitten(state, state.defusingState.playerId, randomPos);
       });
     }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [gameState?.phase, gameState?.defusingState?.expiresAt, gameState?.defusingState?.playerId]);
+  }, [gameState?.phase, gameState?.defusingState?.expiresAt, gameState?.defusingState?.playerId, localPlayer.isHost]);
 
-  // Automatic Nope Window Countdown Resolver
+  // Automatic Nope Window Countdown Resolver — host-only
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'NOPE_WINDOW' || !gameState.nopeState) return;
+    if (!gameState || !localPlayer.isHost || gameState.phase !== 'NOPE_WINDOW' || !gameState.nopeState) return;
 
-    const delayMs = gameState.nopeState.expiresAt 
+    const delayMs = gameState.nopeState.expiresAt
       ? Math.max(100, gameState.nopeState.expiresAt - Date.now())
       : 4500;
 
     const timer = setTimeout(() => {
-      setGameState(prev => {
-        if (!prev || prev.phase !== 'NOPE_WINDOW' || !prev.nopeState) return prev;
-        return handleResolveNopeWindow(prev);
+      applyHostAction(state => {
+        if (state.phase !== 'NOPE_WINDOW' || !state.nopeState) return state;
+        return handleResolveNopeWindow(state);
       });
     }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [gameState?.phase, gameState?.nopeState?.expiresAt, gameState?.nopeState?.nopesCount]);
+  }, [gameState?.phase, gameState?.nopeState?.expiresAt, gameState?.nopeState?.nopesCount, localPlayer.isHost]);
 
   // Handlers for lobby flow
   const handleCreateLobbySubmit = (lobbyName: string) => {
@@ -181,21 +316,31 @@ export function App() {
     setGameState(initialState);
     saveActiveSession(initialState, newHostPlayer);
     realtime.initRoom(newRoomId, newHostPlayer, true);
+    realtime.registerLobby({
+      id: newRoomId,
+      name: lobbyName,
+      hostName: newHostPlayer.name,
+      deckName: initialState.selectedDeckName,
+      maxPlayers: 6,
+      playerCount: 1,
+      drinkingMode: initialState.partyModeDrinking
+    });
     setShowCreateModal(false);
   };
 
   const handleSelectDeckNameInLobby = (deckName: string) => {
-    if (!gameState) return;
-    setGameState(prev => prev ? { ...prev, selectedDeckName: deckName } : prev);
+    if (!gameState || !localPlayer.isHost) return;
+    applyHostAction(state => ({ ...state, selectedDeckName: deckName }));
   };
 
   const handleJoinRoomById = (roomId: string) => {
     realtime.initRoom(roomId, localPlayer, false);
-    setGameState(prev => {
-      const next = prev ? addPlayerToLobby(prev, localPlayer) : createInitialState(roomId, localPlayer, `Room ${roomId}`);
-      saveActiveSession(next, localPlayer);
-      return next;
-    });
+    // Local placeholder until the host's authoritative SYNC_STATE arrives
+    // (sent automatically in response to this client's presence join).
+    const placeholder = createInitialState(roomId, localPlayer, `Room ${roomId}`);
+    gameStateRef.current = placeholder;
+    setGameState(placeholder);
+    saveActiveSession(placeholder, localPlayer);
     setShowJoinModal(false);
   };
 
@@ -209,12 +354,18 @@ export function App() {
       disconnectedPlayerName: null
     };
 
+    gameStateRef.current = restoredState;
     setGameState(restoredState);
     realtime.initRoom(savedSession.roomId, savedSession.player, savedSession.player.isHost);
-    realtime.send({
-      type: 'SYNC_STATE',
-      state: restoredState
-    });
+    if (savedSession.player.isHost) {
+      // The host's own copy is authoritative — broadcast it so everyone
+      // else's UI drops out of the "paused" state too.
+      realtime.send({ type: 'SYNC_STATE', state: restoredState });
+    } else {
+      // Non-host: our local copy may be stale — ask the host for the
+      // current authoritative state instead of trusting what we saved.
+      realtime.send({ type: 'REQUEST_SYNC' });
+    }
 
     setSavedSession(null);
   };
@@ -225,6 +376,13 @@ export function App() {
   };
 
   const handleLeaveLobbyExplicit = () => {
+    if (gameState) {
+      if (localPlayer.isHost) {
+        realtime.unregisterLobby(gameState.roomId);
+      } else {
+        realtime.send({ type: 'PLAYER_LEAVE', playerId: localPlayer.id });
+      }
+    }
     clearActiveSession();
     setSavedSession(null);
     realtime.leave();
@@ -232,116 +390,161 @@ export function App() {
   };
 
   const handleUpdateProfile = (name: string, avatarColor: string) => {
-    setLocalPlayer(prev => ({ ...prev, name, avatarColor: avatarColor as Player['avatarColor'] }));
-    setGameState(prev => {
-      if (!prev) return null;
-      const updated = {
-        ...prev,
-        players: prev.players.map(p => 
-          p.id === localPlayer.id ? { ...p, name, avatarColor: avatarColor as Player['avatarColor'] } : p
-        )
-      };
-      saveActiveSession(updated, updated.players.find(p => p.id === localPlayer.id) || localPlayer);
-      return updated;
-    });
+    setLocalPlayer(prev => ({ ...prev, name, avatarColor }));
+
+    if (!gameState) return;
+    if (localPlayer.isHost) {
+      applyHostAction(state => ({
+        ...state,
+        players: state.players.map(p => p.id === localPlayer.id ? { ...p, name, avatarColor } : p)
+      }));
+    } else {
+      realtime.send({ type: 'UPDATE_PROFILE', playerId: localPlayer.id, name, avatarColor });
+    }
   };
 
   const handleToggleReady = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? togglePlayerReady(prev, localPlayer.id) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => togglePlayerReady(state, localPlayer.id));
+    } else {
+      realtime.send({ type: 'TOGGLE_READY', playerId: localPlayer.id });
+    }
   };
 
   const handleStartGame = () => {
-    if (!gameState) return;
-    setGameState(prev => prev ? startGameEngine(prev) : prev);
+    if (!gameState || !localPlayer.isHost) return;
+    realtime.unregisterLobby(gameState.roomId);
+    applyHostAction(state => startGameEngine(state));
   };
 
   const handleAddBot = () => {
-    if (!gameState) return;
-    setGameState(prev => prev ? addBotToLobby(prev) : prev);
+    if (!gameState || !localPlayer.isHost) return;
+    applyHostAction(state => addBotToLobby(state));
   };
 
   const handleRemovePlayer = (targetPlayerId: string) => {
-    if (!gameState) return;
-    setGameState(prev => prev ? removePlayerFromLobby(prev, targetPlayerId) : prev);
+    if (!gameState || !localPlayer.isHost) return;
+    applyHostAction(state => removePlayerFromLobby(state, targetPlayerId));
   };
 
-  // Handlers for active gameplay actions
+  // Handlers for active gameplay actions. The host applies its own actions
+  // directly; everyone else sends a request and waits for the host's
+  // SYNC_STATE reply so all clients stay in lockstep.
   const handlePlayCardSubmit = (cardIds: string[], targetId?: string) => {
     if (!gameState) return;
-    setGameState(prev => prev ? handlePlayCard(prev, localPlayer.id, cardIds, targetId) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handlePlayCard(state, localPlayer.id, cardIds, targetId));
+    } else {
+      realtime.send({ type: 'PLAY_CARD', playerId: localPlayer.id, cardIds, targetId });
+    }
   };
 
   const handleDrawCardSubmit = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleDrawCard(prev, localPlayer.id) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleDrawCard(state, localPlayer.id));
+    } else {
+      realtime.send({ type: 'DRAW_CARD', playerId: localPlayer.id });
+    }
   };
 
   const handleDefuseKittenSubmit = (insertPosition: number) => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleDefuseKitten(prev, localPlayer.id, insertPosition) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleDefuseKitten(state, localPlayer.id, insertPosition));
+    } else {
+      realtime.send({ type: 'DEFUSE_KITTEN', playerId: localPlayer.id, insertPosition });
+    }
   };
 
   const handleAcknowledgeElimination = () => {
     if (!gameState) return;
-    setGameState(prev => {
-      if (!prev) return prev;
-      const updatedPlayers = prev.players.map(p => 
-        p.id === localPlayer.id ? { ...p, isAlive: false, hand: [] } : p
-      );
-      return {
-        ...prev,
-        phase: 'PLAYING',
-        defusingState: null,
-        players: updatedPlayers
-      };
+    const eliminate = (state: GameState): GameState => ({
+      ...state,
+      phase: 'PLAYING',
+      defusingState: null,
+      players: state.players.map(p => p.id === localPlayer.id ? { ...p, isAlive: false, hand: [] } : p)
     });
+
+    if (localPlayer.isHost) {
+      applyHostAction(eliminate);
+    } else {
+      realtime.send({ type: 'ACKNOWLEDGE_ELIMINATION', playerId: localPlayer.id });
+    }
   };
 
   const handleRespondFavorSubmit = (cardId: string) => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleRespondFavor(prev, localPlayer.id, cardId) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleRespondFavor(state, localPlayer.id, cardId));
+    } else {
+      realtime.send({ type: 'RESPOND_FAVOR', playerId: localPlayer.id, cardId });
+    }
   };
 
   const handleCloseSeeFutureSubmit = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleCloseSeeFuture(prev) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleCloseSeeFuture(state));
+    } else {
+      realtime.send({ type: 'CLOSE_SEE_FUTURE', playerId: localPlayer.id });
+    }
   };
 
   const handleReorderAlterFutureSubmit = (reorderedCards: Card[]) => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleReorderAlterFuture(prev, reorderedCards) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleReorderAlterFuture(state, reorderedCards));
+    } else {
+      realtime.send({ type: 'REORDER_ALTER_FUTURE', playerId: localPlayer.id, cards: reorderedCards });
+    }
   };
 
   const handleCloseTreasurySubmit = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleCloseTreasuryModal(prev) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleCloseTreasuryModal(state));
+    } else {
+      realtime.send({ type: 'CLOSE_TREASURY', playerId: localPlayer.id });
+    }
   };
 
   const handleClearReceivedFavorSubmit = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? clearReceivedFavorCard(prev, localPlayer.id) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => clearReceivedFavorCard(state, localPlayer.id));
+    } else {
+      realtime.send({ type: 'CLEAR_RECEIVED_FAVOR', playerId: localPlayer.id });
+    }
   };
 
   const handlePlayNopeSubmit = (nopeCardId: string) => {
     if (!gameState) return;
-    setGameState(prev => prev ? handlePlayNope(prev, localPlayer.id, nopeCardId) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handlePlayNope(state, localPlayer.id, nopeCardId));
+    } else {
+      realtime.send({ type: 'PLAY_NOPE', playerId: localPlayer.id, nopeCardId });
+    }
   };
 
   const handlePassNopeSubmit = () => {
     if (!gameState) return;
-    setGameState(prev => prev ? handleResolveNopeWindow(prev) : prev);
+    if (localPlayer.isHost) {
+      applyHostAction(state => handleResolveNopeWindow(state));
+    } else {
+      realtime.send({ type: 'PASS_NOPE', playerId: localPlayer.id });
+    }
   };
 
   const handleQuitGameSubmit = () => {
-    if (!gameState) return;
-    const nextState = handleQuitGame(gameState, localPlayer.id);
-
-    // Sync updated state (with elimination & turn advancement) to other players
-    realtime.send({
-      type: 'SYNC_STATE',
-      state: nextState
-    });
+    if (gameState) {
+      if (localPlayer.isHost) {
+        applyHostAction(state => handleQuitGame(state, localPlayer.id));
+      } else {
+        realtime.send({ type: 'QUIT_GAME', playerId: localPlayer.id });
+      }
+    }
 
     clearActiveSession();
     setSavedSession(null);
@@ -352,7 +555,7 @@ export function App() {
   // Screen 1: Main Menu
   if (!gameState) {
     return (
-      <div className="w-full min-h-screen flex flex-col justify-between items-center bg-dark-950 text-white relative overflow-y-auto p-4">
+      <div className="w-full min-h-screen flex flex-col justify-between items-center bg-dark-950 text-white relative overflow-y-auto px-4 safe-pt safe-pb">
         
         {/* Glowing Background Orbs */}
         <div className="absolute top-1/4 -left-20 w-80 h-80 rounded-full bg-brand-600/20 blur-3xl pointer-events-none" />

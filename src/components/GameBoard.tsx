@@ -310,7 +310,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   if (!localPlayer) return null;
 
   return (
-    <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px] select-none">
+    <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px] select-none safe-pt safe-pb">
       
       {/* Flying Animated Card Transition (Draw / Local Play / Opponent Play) */}
       <AnimatePresence>

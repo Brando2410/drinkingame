@@ -16,7 +16,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const t = translations[lang];
 
   return (
-    <div className="fixed top-3 right-3 z-40">
+    <div className="fixed z-40 safe-top-offset safe-right-offset">
       <button
         onClick={onOpenSettings}
         className="w-10 h-10 rounded-2xl bg-dark-900/90 backdrop-blur-md border border-slate-800/80 flex items-center justify-center text-slate-300 hover:text-white hover:border-slate-700 transition-all touch-btn shadow-lg relative"
