@@ -726,7 +726,7 @@ export function App() {
   // Screen 2: Lobby Room Screen
   if (gameState.phase === 'LOBBY') {
     return (
-      <div className="w-full min-h-screen flex flex-col bg-dark-950 text-white relative overflow-y-auto">
+      <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col bg-dark-950 text-white relative overflow-y-auto safe-pt safe-pb">
         <LobbyView
           lang={lang}
           player={localPlayer}
