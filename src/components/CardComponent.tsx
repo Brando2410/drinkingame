@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card, CardColorScheme, CardType } from '../types/game';
 import { Language, getCardTranslation } from '../lib/i18n';
-import { CardAutoFitText } from './CardAutoFitText';
+import { CardAutoFitText, CardSize } from './CardAutoFitText';
 import cardBackImg from '../assets/cards/card_back.jpg';
 import {
   Crosshair,
@@ -49,6 +49,42 @@ const CARD_TYPE_ICONS: Record<CardType, LucideIcon> = {
   TRUCE: Handshake
 };
 
+/**
+ * Per-category color. `accent` fills the icon badge (white icon on top, so it
+ * needs to stay dark enough for contrast); `headerBg` is that same hue mixed
+ * ~16% into the paper stock, pre-computed rather than using color-mix() so it
+ * works on older mobile browsers too. Card text is never tinted — it stays
+ * full-strength ink on paper, so legibility never depends on the hue.
+ */
+const CATEGORY_THEME: Record<CardColorScheme, { accent: string; headerBg: string }> = {
+  yellow: { accent: '#c2410c', headerBg: '#f1d9c7' }, // attack
+  blue: { accent: '#1d4ed8', headerBg: '#d7dbe7' },   // defense
+  purple: { accent: '#7c3aed', headerBg: '#e6d8eb' }, // utility
+  green: { accent: '#047857', headerBg: '#d3e2d3' },  // defuse
+  red: { accent: '#b91c1c', headerBg: '#f0d3c9' },    // nope
+  amber: { accent: '#92400e', headerBg: '#e9d9c7' },  // treasury
+  black: { accent: '#1f2937', headerBg: '#d7d5cd' }   // special / danger
+};
+
+/** Every pixel dimension that scales with card size, in one place. */
+const SIZE_SPEC: Record<CardSize, {
+  box: string;
+  badge: number;
+  icon: number;
+  title: number;
+  headerPadY: number;
+  headerPadX: number;
+  bodyPadY: number;
+  bodyPadX: number;
+  gap: number;
+  radius: number;
+}> = {
+  sm:     { box: 'w-28 h-[148px]',       badge: 28, icon: 16, title: 11,   headerPadY: 6,  headerPadX: 6,  bodyPadY: 5, bodyPadX: 7,  gap: 4, radius: 12 },
+  md:     { box: 'w-36 h-[190px]',       badge: 36, icon: 20, title: 14,   headerPadY: 8,  headerPadX: 8,  bodyPadY: 6, bodyPadX: 9,  gap: 5, radius: 14 },
+  handMd: { box: 'w-[180px] h-[238px]',  badge: 46, icon: 26, title: 18,   headerPadY: 10, headerPadX: 10, bodyPadY: 8, bodyPadX: 12, gap: 7, radius: 16 },
+  lg:     { box: 'w-52 h-[274px]',       badge: 54, icon: 30, title: 21,   headerPadY: 12, headerPadX: 12, bodyPadY: 9, bodyPadX: 14, gap: 8, radius: 18 }
+};
+
 interface CardComponentProps {
   card: Card;
   lang?: Language;
@@ -56,7 +92,7 @@ interface CardComponentProps {
   isSelected?: boolean;
   isFaceDown?: boolean;
   disabled?: boolean;
-  size?: 'sm' | 'md' | 'lg' | 'handMd';
+  size?: CardSize;
   countBadge?: number;
   drawPileCount?: number;
   children?: React.ReactNode;
@@ -74,71 +110,18 @@ export const CardComponent: React.FC<CardComponentProps> = ({
   drawPileCount,
   children
 }) => {
-  // Theme colors for card header/border per category color scheme
-  const colorThemeConfig: Record<CardColorScheme, {
-    border: string;
-    glow: string;
-    headerBg: string;
-  }> = {
-    yellow: {
-      border: 'border-amber-400',
-      glow: 'shadow-amber-500/40',
-      headerBg: 'bg-amber-500'
-    },
-    blue: {
-      border: 'border-cyan-400',
-      glow: 'shadow-cyan-500/40',
-      headerBg: 'bg-cyan-600'
-    },
-    purple: {
-      border: 'border-purple-400',
-      glow: 'shadow-purple-500/40',
-      headerBg: 'bg-purple-600'
-    },
-    green: {
-      border: 'border-emerald-400',
-      glow: 'shadow-emerald-500/40',
-      headerBg: 'bg-emerald-600'
-    },
-    black: {
-      border: 'border-rose-500',
-      glow: 'shadow-rose-500/40',
-      headerBg: 'bg-slate-900'
-    },
-    red: {
-      border: 'border-red-500',
-      glow: 'shadow-red-500/40',
-      headerBg: 'bg-red-600'
-    },
-    amber: {
-      border: 'border-amber-300',
-      glow: 'shadow-amber-400/40',
-      headerBg: 'bg-yellow-600'
-    }
-  };
-
-  const theme = colorThemeConfig[card.colorScheme || 'yellow'] || colorThemeConfig.yellow;
-
-  // Dimension presets with aspect ratio ~ 3:4
-  const sizeClasses = {
-    sm: 'w-28 h-[148px]',
-    md: 'w-36 h-[190px]',
-    lg: 'w-52 h-[274px]',
-    // Hand cards, sized 25% larger than "md" for readability
-    handMd: 'w-[180px] h-[238px]'
-  }[size];
-
-  const iconSize = { sm: 12, md: 14, lg: 20, handMd: 18 }[size];
-  const headerTitleClass = { sm: 'text-[8px]', md: 'text-[9.5px]', lg: 'text-[13px]', handMd: 'text-[12px]' }[size];
+  const spec = SIZE_SPEC[size];
+  const theme = CATEGORY_THEME[card.colorScheme || 'yellow'] || CATEGORY_THEME.yellow;
 
   // Face down card back
   if (isFaceDown) {
     return (
       <div
         onClick={disabled ? undefined : onClick}
-        className={`relative rounded-2xl border-2 border-amber-400/60 bg-black flex flex-col justify-between shadow-2xl transition-all overflow-hidden ${
-          disabled ? 'brightness-90 cursor-not-allowed' : 'cursor-pointer hover:border-amber-300 hover:scale-105'
-        } ${sizeClasses}`}
+        style={{ borderRadius: spec.radius, borderColor: 'var(--card-ink)' }}
+        className={`relative border-[2.5px] bg-black flex flex-col justify-between shadow-2xl transition-all overflow-hidden ${
+          disabled ? 'brightness-90 cursor-not-allowed' : 'cursor-pointer hover:brightness-110 hover:scale-105'
+        } ${spec.box}`}
       >
         <img
           src={cardBackImg}
@@ -147,9 +130,9 @@ export const CardComponent: React.FC<CardComponentProps> = ({
         />
 
         {drawPileCount !== undefined && (
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-sm border border-amber-400/40 shadow-lg">
-            <span className="text-[10px] font-mono font-bold text-amber-300">
-              {drawPileCount} CARDS
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-sm border border-white/30 shadow-lg">
+            <span className="text-[11px] font-sans font-bold text-white tracking-wide">
+              {drawPileCount}
             </span>
           </div>
         )}
@@ -172,33 +155,67 @@ export const CardComponent: React.FC<CardComponentProps> = ({
   return (
     <div
       onClick={disabled ? undefined : onClick}
-      className={`relative rounded-2xl border-2 ${theme.border} bg-black flex flex-col shadow-2xl transition-colors duration-200 overflow-hidden select-none ${
-        isSelected ? 'ring-4 ring-white -translate-y-3 z-30 ' + theme.glow : ''
+      style={{
+        borderRadius: spec.radius,
+        borderColor: 'var(--card-ink)',
+        background: 'var(--card-stock)'
+      }}
+      className={`relative border-[2.5px] flex flex-col shadow-xl transition-transform duration-150 overflow-hidden select-none ${
+        isSelected ? 'ring-4 ring-brand-500 -translate-y-2.5 z-30 shadow-brand-500/40' : ''
       } ${
-        disabled ? 'brightness-[0.82] saturate-[0.75] cursor-not-allowed' : 'cursor-pointer'
-      } ${sizeClasses}`}
+        disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+      } ${spec.box}`}
     >
-      {/* --- STACK QUANTITY COUNTER BADGE (e.g. x2, x3) --- */}
+      {/* Stack quantity counter (e.g. x2) — fully inside the border so the
+          rounded corner can never clip it */}
       {countBadge && countBadge > 1 && (
-        <div className="absolute top-1.5 right-1.5 z-30 bg-rose-600 text-white font-comic font-black text-xs px-2 py-0.5 rounded-full border-2 border-white shadow-xl">
-          x{countBadge}
+        <div
+          className="absolute top-1.5 right-1.5 z-20 flex items-center justify-center rounded-full font-sans font-extrabold shadow-md"
+          style={{
+            width: size === 'sm' ? 20 : 26,
+            height: size === 'sm' ? 20 : 26,
+            fontSize: size === 'sm' ? 10 : 12,
+            background: 'var(--card-ink)',
+            color: 'var(--card-stock)',
+            border: '2px solid var(--card-stock)'
+          }}
+        >
+          {countBadge}
         </div>
       )}
 
-      {/* --- HEADER: representative icon + bold title --- */}
-      <div className={`shrink-0 flex items-center gap-1.5 px-2 py-1.5 ${theme.headerBg}`}>
-        <TypeIcon size={iconSize} className="text-white shrink-0" />
-        <span className={`text-white font-heading font-black uppercase tracking-wide leading-tight truncate ${headerTitleClass}`}>
+      {/* HEADER — category-tinted band that grows with the title, so a title
+          wrapping onto a second line still sits inside the tinted area */}
+      <div
+        className="shrink-0 w-full flex flex-col items-center"
+        style={{
+          background: theme.headerBg,
+          borderBottom: '2px solid var(--card-ink-faint)',
+          padding: `${spec.headerPadY}px ${spec.headerPadX}px ${spec.headerPadY * 0.85}px`,
+          gap: spec.gap
+        }}
+      >
+        <div
+          className="rounded-full flex items-center justify-center shrink-0 shadow-md"
+          style={{ width: spec.badge, height: spec.badge, background: theme.accent }}
+        >
+          <TypeIcon size={spec.icon} className="text-white" strokeWidth={2.1} />
+        </div>
+
+        <span
+          className="card-title-text uppercase"
+          style={{ fontSize: spec.title }}
+        >
           {displayTitle}
         </span>
       </div>
 
-      {/* --- BODY: card description --- */}
-      <div className="flex-1 min-h-0 card-parchment-box flex items-center justify-center p-1.5">
-        <CardAutoFitText
-          description={displayDescription}
-          cardSize={size}
-        />
+      {/* BODY — the card's rule, in full-strength ink on paper */}
+      <div
+        className="flex-1 min-h-0 flex items-center justify-center"
+        style={{ padding: `${spec.bodyPadY}px ${spec.bodyPadX}px` }}
+      >
+        <CardAutoFitText description={displayDescription} cardSize={size} />
       </div>
     </div>
   );

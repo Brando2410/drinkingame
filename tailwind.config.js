@@ -26,11 +26,13 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
-        heading: ['Outfit', 'sans-serif'],
-        comic: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'cursive', 'sans-serif'],
-        cardTitle: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'sans-serif'],
-        cardBody: ['Comic Neue', 'Patrick Hand', 'Fredoka', 'sans-serif'],
+        // Two faces across the whole game: Fredoka for anything titled or
+        // shouted, Plus Jakarta Sans for anything read.
+        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+        heading: ['Fredoka', 'Plus Jakarta Sans', 'sans-serif'],
+        comic: ['Fredoka', 'Plus Jakarta Sans', 'sans-serif'],
+        cardTitle: ['Fredoka', 'Plus Jakarta Sans', 'sans-serif'],
+        cardBody: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
       }
     },
   },

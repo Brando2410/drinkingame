@@ -1,13 +1,11 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 
+export type CardSize = 'sm' | 'md' | 'lg' | 'handMd';
+
 interface CardAutoFitTextProps {
-  title?: string;
   description: string;
-  minFontSize?: number;
-  maxFontSize?: number;
-  cardSize?: 'sm' | 'md' | 'lg' | 'handMd';
+  cardSize?: CardSize;
   className?: string;
-  style?: React.CSSProperties;
 }
 
 const formatSentenceCase = (text: string) => {
@@ -19,92 +17,69 @@ const formatSentenceCase = (text: string) => {
   return text;
 };
 
+// Starting (and maximum) body size per card size. Text only ever shrinks from
+// here, and only as far as it must to fit — so short rules stay big.
+const BODY_MAX_BY_SIZE: Record<CardSize, number> = {
+  sm: 9,
+  md: 11.5,
+  handMd: 14.5,
+  lg: 16.5
+};
+
+// Never shrink below this, per size — past it the text stops being readable
+// and it's better to let a rare very long rule clip than to go microscopic.
+const BODY_MIN_BY_SIZE: Record<CardSize, number> = {
+  sm: 6.5,
+  md: 8,
+  handMd: 10,
+  lg: 11.5
+};
+
 export const CardAutoFitText: React.FC<CardAutoFitTextProps> = ({
-  title,
   description,
   cardSize = 'md',
-  className = '',
-  style = {}
+  className = ''
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const formattedDescription = formatSentenceCase(description);
 
-  // Compute baseline max font sizes per size preset
-  // ("handMd" = "md" sized 25% larger, for the in-hand fan display)
-  const titleMaxBySize: Record<NonNullable<CardAutoFitTextProps['cardSize']>, number> = {
-    sm: 8.5, md: 11, lg: 14, handMd: 17
-  };
-  const bodyMaxBySize: Record<NonNullable<CardAutoFitTextProps['cardSize']>, number> = {
-    sm: 7, md: 9, lg: 11.5, handMd: 14
-  };
-  const baseTitleMax = titleMaxBySize[cardSize];
-  const baseBodyMax = bodyMaxBySize[cardSize];
+  const baseBodyMax = BODY_MAX_BY_SIZE[cardSize];
+  const baseBodyMin = BODY_MIN_BY_SIZE[cardSize];
 
-  const [titleFontSize, setTitleFontSize] = useState<number>(baseTitleMax);
   const [bodyFontSize, setBodyFontSize] = useState<number>(baseBodyMax);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    let currentTitleSize = baseTitleMax;
-    let currentBodySize = baseBodyMax;
-
-    const titleEl = container.querySelector('h4') as HTMLElement | null;
     const bodyEl = container.querySelector('p') as HTMLElement | null;
+    if (!bodyEl) return;
 
-    if (titleEl) titleEl.style.fontSize = `${currentTitleSize}px`;
-    if (bodyEl) bodyEl.style.fontSize = `${currentBodySize}px`;
+    let currentSize = baseBodyMax;
+    bodyEl.style.fontSize = `${currentSize}px`;
 
-    const maxAllowedHeight = container.clientHeight - 2;
-    const maxAllowedWidth = container.clientWidth - 2;
+    const fits = () =>
+      bodyEl.scrollHeight <= container.clientHeight &&
+      bodyEl.scrollWidth <= container.clientWidth;
 
     let safetyCounter = 0;
-    while (
-      (container.scrollHeight > maxAllowedHeight || container.scrollWidth > maxAllowedWidth) &&
-      currentBodySize > 4.5 &&
-      safetyCounter < 30
-    ) {
-      currentTitleSize -= 0.3;
-      currentBodySize -= 0.25;
-      if (titleEl) titleEl.style.fontSize = `${currentTitleSize}px`;
-      if (bodyEl) bodyEl.style.fontSize = `${currentBodySize}px`;
+    while (!fits() && currentSize > baseBodyMin && safetyCounter < 40) {
+      currentSize -= 0.25;
+      bodyEl.style.fontSize = `${currentSize}px`;
       safetyCounter++;
     }
 
-    setTitleFontSize(currentTitleSize);
-    setBodyFontSize(currentBodySize);
-  }, [title, formattedDescription, cardSize, baseTitleMax, baseBodyMax]);
+    setBodyFontSize(currentSize);
+  }, [formattedDescription, cardSize, baseBodyMax, baseBodyMin]);
 
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full flex flex-col items-center justify-center overflow-hidden p-0.5 text-center ${className}`}
-      style={{ boxSizing: 'border-box', ...style }}
+      className={`w-full h-full flex items-center justify-center overflow-hidden ${className}`}
     >
-      {title && (
-        <h4
-          className="card-title-text font-black uppercase tracking-wider leading-tight shrink-0"
-          style={{
-            fontSize: `${titleFontSize}px`,
-            color: '#000000',
-            fontWeight: 800,
-            margin: '0 0 2px 0',
-            padding: 0
-          }}
-        >
-          {title}
-        </h4>
-      )}
       <p
-        className="card-description-text font-bold leading-tight"
-        style={{
-          fontSize: `${bodyFontSize}px`,
-          color: '#000000',
-          margin: 0,
-          padding: 0,
-          lineHeight: 1.15
-        }}
+        className="card-description-text"
+        style={{ fontSize: `${bodyFontSize}px`, margin: 0, padding: 0 }}
       >
         {formattedDescription}
       </p>
