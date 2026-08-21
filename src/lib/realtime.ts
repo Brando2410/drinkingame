@@ -31,9 +31,19 @@ const PUSHER_CLUSTER = import.meta.env.VITE_PUSHER_CLUSTER;
 
 const PUBLIC_LOBBIES_CHANNEL = 'presence-public-lobbies';
 
+// Pusher client events cap out at ~10KB; stay safely under that per chunk.
+const CHUNK_SIZE = 8000;
+
 interface LobbyMemberInfo {
   kind: 'lobby' | 'watcher';
   lobby?: GameLobby;
+}
+
+interface MessageChunk {
+  requestId: string;
+  chunkIndex: number;
+  totalChunks: number;
+  data: string;
 }
 
 class RealtimeEngine {
@@ -47,6 +57,7 @@ class RealtimeEngine {
   private messageListeners: Set<MessageHandler> = new Set();
   private lobbyListListeners: Set<LobbyListHandler> = new Set();
   private lastKnownLobbies: Map<string, GameLobby> = new Map();
+  private pendingChunks: Map<string, Map<number, string>> = new Map();
 
   private ensurePusher(): Pusher {
     if (this.pusher) return this.pusher;
@@ -230,10 +241,8 @@ class RealtimeEngine {
     const channel = this.ensurePusher().subscribe(channelName) as PresenceChannel;
     this.roomChannel = channel;
 
-    channel.bind('client-game-message', (payload: { msg: NetworkMessage; senderId: string }) => {
-      if (payload.senderId !== this.localPlayerId) {
-        this.notifyListeners(payload.msg, payload.senderId);
-      }
+    channel.bind('client-game-chunk', (chunk: MessageChunk) => {
+      this.handleIncomingChunk(chunk);
     });
 
     channel.bind('pusher:member_added', (member: { id: string; info: Player }) => {
@@ -244,18 +253,64 @@ class RealtimeEngine {
   }
 
   /**
-   * Broadcast message to all room members.
+   * Broadcast message to all room members. Pusher client events cap out at
+   * ~10KB, but a mid-game GameState (full deck + every hand) regularly
+   * exceeds that — so large payloads are split into ordered chunks and
+   * reassembled on the receiving end (see handleIncomingChunk).
    */
   public send(msg: NetworkMessage) {
     if (!this.localPlayerId || !this.roomChannel) return;
 
+    const payload = JSON.stringify({ msg, senderId: this.localPlayerId });
+    const requestId = `${this.localPlayerId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const totalChunks = Math.max(1, Math.ceil(payload.length / CHUNK_SIZE));
+
+    for (let i = 0; i < totalChunks; i++) {
+      const chunk: MessageChunk = {
+        requestId,
+        chunkIndex: i,
+        totalChunks,
+        data: payload.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+      };
+      try {
+        this.roomChannel.trigger('client-game-chunk', chunk);
+      } catch (e) {
+        console.warn('[Realtime] Send error:', e);
+      }
+    }
+  }
+
+  private handleIncomingChunk(chunk: MessageChunk) {
+    if (chunk.totalChunks <= 1) {
+      this.deliverAssembledPayload(chunk.data);
+      return;
+    }
+
+    let parts = this.pendingChunks.get(chunk.requestId);
+    if (!parts) {
+      parts = new Map();
+      this.pendingChunks.set(chunk.requestId, parts);
+    }
+    parts.set(chunk.chunkIndex, chunk.data);
+
+    if (parts.size === chunk.totalChunks) {
+      this.pendingChunks.delete(chunk.requestId);
+      const assembled: string[] = [];
+      for (let i = 0; i < chunk.totalChunks; i++) {
+        assembled.push(parts.get(i) ?? '');
+      }
+      this.deliverAssembledPayload(assembled.join(''));
+    }
+  }
+
+  private deliverAssembledPayload(json: string) {
     try {
-      this.roomChannel.trigger('client-game-message', {
-        msg,
-        senderId: this.localPlayerId
-      });
+      const { msg, senderId } = JSON.parse(json) as { msg: NetworkMessage; senderId: string };
+      if (senderId !== this.localPlayerId) {
+        this.notifyListeners(msg, senderId);
+      }
     } catch (e) {
-      console.warn('[Realtime] Send error:', e);
+      console.warn('[Realtime] Failed to parse reassembled message:', e);
     }
   }
 
@@ -282,6 +337,7 @@ class RealtimeEngine {
     this.localPlayerId = null;
     this.isHost = false;
     this.messageListeners.clear();
+    this.pendingChunks.clear();
   }
 }
 
