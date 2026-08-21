@@ -27,7 +27,7 @@ interface CardComponentProps {
   isSelected?: boolean;
   isFaceDown?: boolean;
   disabled?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'handMd';
   countBadge?: number;
   drawPileCount?: number;
   children?: React.ReactNode;
@@ -86,7 +86,9 @@ export const CardComponent: React.FC<CardComponentProps> = ({
   const sizeClasses = {
     sm: 'w-28 h-[148px]',
     md: 'w-36 h-[190px]',
-    lg: 'w-52 h-[274px]'
+    lg: 'w-52 h-[274px]',
+    // Hand cards, sized 25% larger than "md" for readability
+    handMd: 'w-[180px] h-[238px]'
   }[size];
 
   // Face down card back

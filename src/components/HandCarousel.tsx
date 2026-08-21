@@ -412,7 +412,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
       </div>
 
       {/* Fan Cards Container with Pointer Gesture Capture */}
-      <div className="w-full h-60 relative flex items-center justify-center px-0">
+      <div className="w-full h-[300px] relative flex items-center justify-center px-0">
 
         {groupedCards.length === 0 ? (
           <div className="w-full text-center py-6 text-slate-500 text-xs italic font-medium">
@@ -434,8 +434,8 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
 
               // Fan geometry transforms (center card resting y = 0)
               const rotation = diff * 7.5; // Fan rotation angle (center card = 0deg vertical)
-              const xTranslate = diff * 50; // Horizontal spacing overlap
-              const yTranslate = isCenter ? centerDragY : Math.abs(diff) * 12; // Arch curve + live vertical drag offset for center
+              const xTranslate = diff * 62.5; // Horizontal spacing overlap (scaled with the 25% larger hand cards)
+              const yTranslate = isCenter ? centerDragY : Math.abs(diff) * 15; // Arch curve + live vertical drag offset for center
               const scale = isCenter ? 1.06 : Math.max(0.75, 0.9 - Math.abs(diff) * 0.05);
               const zIndex = 30 - Math.abs(diff);
               const opacity = Math.abs(diff) > 4 ? 0 : Math.abs(diff) > 2 ? 0.45 : 1;
@@ -454,7 +454,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                       ? { duration: 0.60, ease: [0.25, 0.1, 0.25, 1] }
                       : { duration: 0.16, ease: 'easeOut' }
                   }
-                  className={`absolute w-36 origin-bottom shrink-0 ${
+                  className={`absolute w-[180px] origin-bottom shrink-0 ${
                     isCenter
                       ? (canSwipeUp ? 'cursor-grab active:cursor-grabbing z-30' : 'cursor-default z-30')
                       : 'cursor-pointer hover:brightness-110 z-20'
@@ -466,7 +466,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                     lang={lang}
                     countBadge={group.count}
                     disabled={!isCurrentTurn || disabled}
-                    size="md"
+                    size="handMd"
                   />
                 </motion.div>
               );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { GameState, Player, GameLobby, Card } from './types/game';
 import { Language, translations } from './lib/i18n';
 import { 
@@ -23,8 +23,10 @@ import {
 } from './lib/gameStateManager';
 import { realtime, NetworkMessage } from './lib/realtime';
 import { saveActiveSession, loadActiveSession, clearActiveSession, ActiveSession } from './lib/session';
-import { LobbyView } from './components/LobbyView';
-import { GameBoard } from './components/GameBoard';
+import { preloadImage, prefetchResource, runWhenIdle } from './lib/preload';
+import cardBackImg from './assets/cards/card_back.jpg';
+import defaultCardImg from './assets/cards/default_card.jpg';
+import explosionVideoUrl from './assets/rendi_la_faccia_un_po_piu_ador.mp4';
 import { SettingsModal } from './components/SettingsModal';
 import { CreateLobbyModal } from './components/CreateLobbyModal';
 import { JoinLobbyModal } from './components/JoinLobbyModal';
@@ -33,6 +35,18 @@ import { ReconnectModal } from './components/ReconnectModal';
 import { GamePausedOverlay } from './components/GamePausedOverlay';
 import { Settings, Plus, LogIn, Layers, Flame, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
+
+// Code-split: LobbyView/GameBoard (and everything they pull in — card art,
+// the exploding-kitten video, every in-game modal) only need to download
+// once a game actually starts, not on first paint of the main menu.
+const LobbyView = lazy(() => import('./components/LobbyView').then(m => ({ default: m.LobbyView })));
+const GameBoard = lazy(() => import('./components/GameBoard').then(m => ({ default: m.GameBoard })));
+
+const ScreenLoadingFallback: React.FC = () => (
+  <div className="w-full h-screen h-[100dvh] flex items-center justify-center bg-dark-950">
+    <div className="w-10 h-10 rounded-full border-2 border-slate-700 border-t-brand-500 animate-spin" />
+  </div>
+);
 
 export function App() {
   const [lang, setLang] = useState<Language>('EN');
@@ -74,6 +88,25 @@ export function App() {
   useEffect(() => {
     gameStateRef.current = gameState;
   }, [gameState]);
+
+  // Warm the browser's cache for the two card images every game needs
+  // (face-down back + generic fallback) once the menu is idle, so by the
+  // time GameBoard's chunk loads they're already cached instead of racing it.
+  useEffect(() => {
+    runWhenIdle(() => {
+      preloadImage(cardBackImg);
+      preloadImage(defaultCardImg);
+    });
+  }, []);
+
+  // Once a match actually starts, quietly prefetch the exploding-kitten
+  // video in the background — it's only shown on elimination, which rarely
+  // happens in the first seconds, so there's time to have it cached already.
+  useEffect(() => {
+    if (gameState?.phase === 'PLAYING') {
+      runWhenIdle(() => prefetchResource(explosionVideoUrl, 'video'));
+    }
+  }, [gameState?.phase]);
 
   /**
    * Host-authoritative state mutation: the host is the only client that ever
@@ -726,24 +759,26 @@ export function App() {
   // Screen 2: Lobby Room Screen
   if (gameState.phase === 'LOBBY') {
     return (
-      <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col bg-dark-950 text-white relative overflow-y-auto safe-pt safe-pb">
-        <LobbyView
-          lang={lang}
-          player={localPlayer}
-          players={gameState.players}
-          roomId={gameState.roomId}
-          roomName={gameState.roomName}
-          deckName={gameState.selectedDeckName}
-          isHost={localPlayer.isHost}
-          onUpdatePlayer={handleUpdateProfile}
-          onToggleReady={handleToggleReady}
-          onStartGame={handleStartGame}
-          onAddBot={handleAddBot}
-          onRemovePlayer={handleRemovePlayer}
-          onLeaveLobby={handleLeaveLobbyExplicit}
-          onSelectDeckName={handleSelectDeckNameInLobby}
-          partyModeDrinking={gameState.partyModeDrinking}
-        />
+      <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col bg-dark-950 text-white relative overflow-hidden safe-pt safe-pb">
+        <Suspense fallback={<ScreenLoadingFallback />}>
+          <LobbyView
+            lang={lang}
+            player={localPlayer}
+            players={gameState.players}
+            roomId={gameState.roomId}
+            roomName={gameState.roomName}
+            deckName={gameState.selectedDeckName}
+            isHost={localPlayer.isHost}
+            onUpdatePlayer={handleUpdateProfile}
+            onToggleReady={handleToggleReady}
+            onStartGame={handleStartGame}
+            onAddBot={handleAddBot}
+            onRemovePlayer={handleRemovePlayer}
+            onLeaveLobby={handleLeaveLobbyExplicit}
+            onSelectDeckName={handleSelectDeckNameInLobby}
+            partyModeDrinking={gameState.partyModeDrinking}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -751,25 +786,27 @@ export function App() {
   // Screen 3: Game Board Screen
   return (
     <>
-      <GameBoard
-        lang={lang}
-        onSelectLanguage={setLang}
-        gameState={gameState}
-        localPlayerId={localPlayer.id}
-        onPlayCard={handlePlayCardSubmit}
-        onDrawCard={handleDrawCardSubmit}
-        onDefuseKitten={handleDefuseKittenSubmit}
-        onAcknowledgeElimination={handleAcknowledgeElimination}
-        onRespondFavor={handleRespondFavorSubmit}
-        onCloseSeeFuture={handleCloseSeeFutureSubmit}
-        onReorderAlterFuture={handleReorderAlterFutureSubmit}
-        onCloseTreasuryModal={handleCloseTreasurySubmit}
-        onPlayNope={handlePlayNopeSubmit}
-        onPassNope={handlePassNopeSubmit}
-        onPlayAgain={handleLeaveLobbyExplicit}
-        onQuitGame={handleQuitGameSubmit}
-        onClearReceivedFavor={handleClearReceivedFavorSubmit}
-      />
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <GameBoard
+          lang={lang}
+          onSelectLanguage={setLang}
+          gameState={gameState}
+          localPlayerId={localPlayer.id}
+          onPlayCard={handlePlayCardSubmit}
+          onDrawCard={handleDrawCardSubmit}
+          onDefuseKitten={handleDefuseKittenSubmit}
+          onAcknowledgeElimination={handleAcknowledgeElimination}
+          onRespondFavor={handleRespondFavorSubmit}
+          onCloseSeeFuture={handleCloseSeeFutureSubmit}
+          onReorderAlterFuture={handleReorderAlterFutureSubmit}
+          onCloseTreasuryModal={handleCloseTreasurySubmit}
+          onPlayNope={handlePlayNopeSubmit}
+          onPassNope={handlePassNopeSubmit}
+          onPlayAgain={handleLeaveLobbyExplicit}
+          onQuitGame={handleQuitGameSubmit}
+          onClearReceivedFavor={handleClearReceivedFavorSubmit}
+        />
+      </Suspense>
 
       {/* Game Paused Overlay */}
       {gameState.isPaused && (

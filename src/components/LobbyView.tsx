@@ -67,10 +67,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const allReady = players.length >= 2 && players.every(p => p.isReady || p.isHost);
 
   return (
-    <div className="w-full max-w-md mx-auto flex flex-col gap-4 p-4 py-6 pb-20 z-10 overflow-y-auto">
-      
+    <div className="w-full max-w-md mx-auto h-full flex flex-col gap-4 p-4 py-6 z-10 overflow-hidden">
+
       {/* Lobby Room Header */}
-      <div className="bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
+      <div className="shrink-0 bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="font-heading font-black text-base text-white uppercase tracking-tight">
@@ -121,7 +121,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </div>
 
       {/* Player Profile Setup */}
-      <div className="bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
+      <div className="shrink-0 bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
         <h3 className="text-xs font-extrabold text-slate-300 uppercase tracking-wider">
           {t.playerSettings}
         </h3>
@@ -166,8 +166,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </div>
 
       {/* Connected Players List & Host Removal / Bot Actions */}
-      <div className="bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
-        <div className="flex items-center justify-between">
+      <div className="flex-1 min-h-0 bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
+        <div className="shrink-0 flex items-center justify-between">
           <h3 className="text-xs font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <Users size={14} className="text-brand-500" /> {t.players} ({players.length})
           </h3>
@@ -184,7 +184,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Players List Grid */}
-        <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
+        <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-1">
           {players.map(p => (
             <div
               key={p.id}
@@ -226,7 +226,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </div>
 
       {/* Main Action CTAs + Exit / Close Lobby Button */}
-      <div className="w-full flex flex-col gap-2.5 pt-1">
+      <div className="shrink-0 w-full flex flex-col gap-2.5 pt-1">
         {isHost ? (
           <button
             onClick={onStartGame}
