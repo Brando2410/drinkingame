@@ -32,10 +32,10 @@ export const CardAutoFitText: React.FC<CardAutoFitTextProps> = ({
   // Compute baseline max font sizes per size preset
   // ("handMd" = "md" sized 25% larger, for the in-hand fan display)
   const titleMaxBySize: Record<NonNullable<CardAutoFitTextProps['cardSize']>, number> = {
-    sm: 8.5, md: 11, lg: 14, handMd: 13.75
+    sm: 8.5, md: 11, lg: 14, handMd: 17
   };
   const bodyMaxBySize: Record<NonNullable<CardAutoFitTextProps['cardSize']>, number> = {
-    sm: 7, md: 9, lg: 11.5, handMd: 11.25
+    sm: 7, md: 9, lg: 11.5, handMd: 14
   };
   const baseTitleMax = titleMaxBySize[cardSize];
   const baseBodyMax = bodyMaxBySize[cardSize];

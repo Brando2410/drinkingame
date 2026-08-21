@@ -236,6 +236,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   const localPlayer = gameState.players.find(p => p.id === localPlayerId);
   const isCurrentTurn = gameState.currentTurnPlayerId === localPlayerId;
+  const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
 
   const topDiscardCard = gameState.discardPile[0];
 
@@ -378,11 +379,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 transition={{ type: 'spring', stiffness: 350, damping: 25 }}
                 className="shrink-0"
               >
-                <PlayerAvatar
-                  player={p}
-                  isCurrentTurn={gameState.currentTurnPlayerId === p.id}
-                  isLocalPlayer={p.id === localPlayerId}
-                />
+                <PlayerAvatar player={p} />
               </motion.div>
             ))}
           </AnimatePresence>
@@ -425,6 +422,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
         {/* Draw Pile (Right Side - Draw Button centered inside the Deck) */}
         <div className="flex flex-col items-center gap-2">
+          {/* Turn Indicator (moved here from each player avatar) */}
+          {currentTurnPlayer?.isAlive && (
+            <span className={`px-2.5 py-0.5 text-[9px] font-mono font-black uppercase tracking-tight rounded-full flex items-center justify-center shadow-md ${
+              isCurrentTurn ? 'bg-amber-400 text-slate-950 shadow-amber-400/50' : 'bg-cyan-400 text-slate-950'
+            }`}>
+              {isCurrentTurn ? (lang === 'ITA' ? 'Il tuo turno' : 'Your turn') : currentTurnPlayer.name}
+              {currentTurnPlayer.turnsLeft > 1 ? ` ×${currentTurnPlayer.turnsLeft}` : ''}
+            </span>
+          )}
           <div className={`relative rounded-2xl transition-all ${
             isCurrentTurn && localPlayer.isAlive 
               ? 'p-[1.5px] overflow-hidden shadow-xl shadow-emerald-500/30' 
