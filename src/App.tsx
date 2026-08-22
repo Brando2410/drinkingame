@@ -508,8 +508,8 @@ export function App() {
   if (!gameState) {
     return (
       // The scroll container is pinned to the real visible height, and the
-      // inner column only spreads to fill it — so on a short phone the footer
-      // scrolls into reach instead of being clipped by the browser bars.
+      // inner column only spreads to fill it — so on a short phone the buttons
+      // scroll into reach instead of being clipped by the browser bars.
       <div className="w-full h-app overflow-y-auto overflow-x-hidden bg-dark-950 text-white relative px-4 safe-pt safe-pb">
         <div className="w-full min-h-full flex flex-col justify-between items-center">
 
@@ -517,14 +517,8 @@ export function App() {
         <div className="absolute top-1/4 -left-20 w-80 h-80 rounded-full bg-brand-600/20 blur-3xl pointer-events-none" />
         <div className="absolute bottom-1/3 -right-20 w-80 h-80 rounded-full bg-purple-600/20 blur-3xl pointer-events-none" />
 
-        {/* Top Header Bar with Language & Settings */}
-        <header className="w-full max-w-md flex items-center justify-between z-10 pt-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono font-bold text-slate-400 bg-dark-900/80 px-3 py-1 rounded-full border border-slate-800 backdrop-blur-md">
-              🌐 {lang}
-            </span>
-          </div>
-
+        {/* Top Header Bar with Settings */}
+        <header className="w-full max-w-md flex items-center justify-end z-10 pt-2">
           <button
             onClick={() => setShowSettingsModal(true)}
             className="p-2.5 rounded-2xl bg-dark-900/80 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 transition-all touch-btn backdrop-blur-md shadow-lg"
@@ -610,12 +604,6 @@ export function App() {
           </div>
 
         </main>
-
-        {/* Footer */}
-        <footer className="text-[10px] text-slate-500 font-bold uppercase tracking-widest z-10 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-          <span>DrinkInGame · {lang}</span>
-        </footer>
 
         </div>
 
