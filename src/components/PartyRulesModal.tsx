@@ -11,8 +11,8 @@ export const PartyRulesModal: React.FC<PartyRulesModalProps> = ({ onClose }) => 
   const cardTypes = Object.keys(CARD_TEMPLATES) as CardType[];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col max-h-[85vh]">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">

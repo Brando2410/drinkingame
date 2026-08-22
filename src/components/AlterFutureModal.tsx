@@ -30,7 +30,7 @@ export const AlterFutureModal: React.FC<AlterFutureModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div className="w-full max-w-lg bg-dark-900 border border-purple-500/50 rounded-3xl p-6 shadow-2xl flex flex-col gap-5">
         
         {/* Header */}

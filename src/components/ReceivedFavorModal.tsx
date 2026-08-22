@@ -27,7 +27,7 @@ export const ReceivedFavorModal: React.FC<ReceivedFavorModalProps> = ({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
       <motion.div
         initial={{ opacity: 0, scale: 0.7, y: 50 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

@@ -41,7 +41,7 @@ const LobbyView = lazy(() => import('./components/LobbyView').then(m => ({ defau
 const GameBoard = lazy(() => import('./components/GameBoard').then(m => ({ default: m.GameBoard })));
 
 const ScreenLoadingFallback: React.FC = () => (
-  <div className="w-full h-screen h-[100dvh] flex items-center justify-center bg-dark-950">
+  <div className="w-full h-app flex items-center justify-center bg-dark-950">
     <div className="w-10 h-10 rounded-full border-2 border-slate-700 border-t-brand-500 animate-spin" />
   </div>
 );
@@ -507,8 +507,12 @@ export function App() {
   // Screen 1: Main Menu
   if (!gameState) {
     return (
-      <div className="w-full min-h-screen flex flex-col justify-between items-center bg-dark-950 text-white relative overflow-y-auto px-4 safe-pt safe-pb">
-        
+      // The scroll container is pinned to the real visible height, and the
+      // inner column only spreads to fill it — so on a short phone the footer
+      // scrolls into reach instead of being clipped by the browser bars.
+      <div className="w-full h-app overflow-y-auto overflow-x-hidden bg-dark-950 text-white relative px-4 safe-pt safe-pb">
+        <div className="w-full min-h-full flex flex-col justify-between items-center">
+
         {/* Glowing Background Orbs */}
         <div className="absolute top-1/4 -left-20 w-80 h-80 rounded-full bg-brand-600/20 blur-3xl pointer-events-none" />
         <div className="absolute bottom-1/3 -right-20 w-80 h-80 rounded-full bg-purple-600/20 blur-3xl pointer-events-none" />
@@ -613,6 +617,8 @@ export function App() {
           <span>DrinkInGame · {lang}</span>
         </footer>
 
+        </div>
+
         {/* Reconnect Prompt Modal */}
         {savedSession && (
           <ReconnectModal
@@ -664,7 +670,7 @@ export function App() {
   // Screen 2: Lobby Room Screen
   if (gameState.phase === 'LOBBY') {
     return (
-      <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col bg-dark-950 text-white relative overflow-hidden safe-pt safe-pb">
+      <div className="w-full h-app max-h-app flex flex-col bg-dark-950 text-white relative overflow-hidden safe-pt safe-pb">
         <Suspense fallback={<ScreenLoadingFallback />}>
           <LobbyView
             lang={lang}

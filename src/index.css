@@ -4,6 +4,15 @@
 
 @layer base {
   :root {
+    /*
+      The height the app should actually occupy. `100vh` is the last-resort
+      value for browsers without dynamic viewport units *and* without the JS
+      fallback; installViewportHeightFallback() overwrites it with a measured
+      pixel value on those, and the @supports block below hands modern
+      browsers the native `dvh` unit instead.
+    */
+    --app-height: 100vh;
+
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -17,23 +26,92 @@
     --card-ink-faint: rgba(32, 26, 20, 0.16);
   }
 
-  html, body, #root {
-    min-height: 100%;
-    min-height: 100dvh;
-    overflow-x: hidden;
-    overflow-y: auto;
-    touch-action: manipulation;
+  @supports (height: 100dvh) {
+    :root {
+      --app-height: 100dvh;
+    }
   }
+
+  html {
+    height: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
     @apply text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white;
+
+    /*
+      Pinned to the top with an explicit height rather than `inset: 0`. For a
+      fixed element `bottom: 0` resolves against the tall layout viewport, so
+      on mobile the last rows of the layout end up underneath the browser's
+      bottom bar — which is exactly the bug this replaces.
+    */
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: var(--app-height);
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+
     background-color: #0b0f17;
     background-image: url('./assets/game_bg.jpg');
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    background-attachment: fixed;
+    /* `fixed` attachment is unreliable (and expensive) on mobile Safari and
+       is unnecessary now that the body itself never scrolls. */
+    background-attachment: scroll;
     -webkit-tap-highlight-color: transparent;
   }
+
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+  }
+}
+
+/* --- VIEWPORT SIZING UTILITIES --- */
+/* Always prefer these over h-screen / 100vh: they track the browser chrome. */
+.h-app {
+  height: var(--app-height);
+}
+.min-h-app {
+  min-height: var(--app-height);
+}
+.max-h-app {
+  max-height: var(--app-height);
+}
+
+/*
+  Full-bleed overlay anchored to the real visible area. Browsers disagree on
+  whether a fixed `inset-0` element covers the small or the large viewport, so
+  the height is stated outright instead of being inferred from `bottom: 0`.
+*/
+.overlay-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-height);
+}
+
+/* Dialog overlays: the card inside can never grow past the visible area, and
+   stays scrollable when a short screen cannot fit it. */
+.overlay-modal {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.overlay-modal > * {
+  max-height: calc(var(--app-height) - 2rem - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
 }
 
 /* Safe Area Utilities (mobile browser search/app bars & OS gesture bars) */
@@ -90,6 +168,13 @@
   animation: marquee 5s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-spin-border {
+    animation: none;
+  }
+}
+
 /* Clean Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -132,4 +217,3 @@
   text-align: center;
   text-wrap: balance;
 }
-

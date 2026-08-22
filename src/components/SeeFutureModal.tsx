@@ -14,7 +14,7 @@ export const SeeFutureModal: React.FC<SeeFutureModalProps> = ({ cards, onClose, 
   const t = translations[lang];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-2xl p-6 shadow-2xl text-center flex flex-col items-center gap-4">
         
         <div className="flex items-center gap-2 text-brand-400 font-heading font-extrabold text-base tracking-wide uppercase">

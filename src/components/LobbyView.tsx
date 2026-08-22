@@ -76,7 +76,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const allReady = players.length >= 2 && players.every(p => p.isReady || p.isHost);
 
   return (
-    <div className="w-full max-w-md mx-auto h-full flex flex-col gap-4 p-4 py-6 z-10 overflow-hidden">
+    <div className="w-full max-w-md mx-auto h-full flex flex-col gap-4 p-4 py-6 z-10 overflow-y-auto overflow-x-hidden">
 
       {/* Lobby Room Header */}
       <div className="shrink-0 bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
@@ -220,7 +220,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </div>
 
       {/* Connected Players List & Host Removal / Bot Actions */}
-      <div className="flex-1 min-h-0 bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
+      <div className="flex-1 min-h-[9rem] bg-dark-900 border border-slate-800 p-4 rounded-2xl flex flex-col gap-3 shadow-lg">
         <div className="shrink-0 flex items-center justify-between">
           <h3 className="text-xs font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <Users size={14} className="text-brand-500" /> {t.players} ({players.length})

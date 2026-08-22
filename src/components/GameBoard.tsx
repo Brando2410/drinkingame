@@ -263,7 +263,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   if (!localPlayer) return null;
 
   return (
-    <div className="w-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px] select-none safe-pt safe-pb">
+    <div className="w-full h-app max-h-app flex flex-col justify-between items-center relative overflow-hidden bg-gradient-to-b from-black/60 via-black/25 to-black/75 backdrop-blur-[1px] select-none safe-pt safe-pb">
       
       {/* Flying Animated Card Transition (Draw / Local Play / Opponent Play) */}
       <AnimatePresence>
@@ -452,7 +452,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       {/* Quit Game Confirmation Modal */}
       {showQuitModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-dark-900 border border-red-500/40 rounded-2xl p-5 shadow-2xl flex flex-col gap-4 text-center animate-in fade-in zoom-in duration-200">
             <div className="w-14 h-14 rounded-2xl bg-red-950/80 border border-red-500/50 flex items-center justify-center text-red-400 mx-auto shadow-lg shadow-red-500/20">
               <LogOut size={28} />

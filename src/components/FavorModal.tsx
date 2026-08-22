@@ -39,7 +39,7 @@ export const FavorModal: React.FC<FavorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-center flex flex-col items-center gap-4 relative overflow-hidden">
         
         {/* Glow */}

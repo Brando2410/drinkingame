@@ -41,7 +41,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+      className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
     >
       <div 
         onClick={(e) => e.stopPropagation()}

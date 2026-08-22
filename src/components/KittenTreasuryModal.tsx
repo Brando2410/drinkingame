@@ -23,7 +23,7 @@ export const KittenTreasuryModal: React.FC<KittenTreasuryModalProps> = ({
   const t = translations[lang] || translations.EN;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
       <motion.div
         initial={{ scale: 0.8, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}

@@ -37,7 +37,7 @@ export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
-      className="fixed inset-0 z-50 bg-black w-screen h-screen h-[100dvh] w-[100dvw] flex items-center justify-center overflow-hidden select-none"
+      className="overlay-fixed z-50 bg-black flex items-center justify-center overflow-hidden select-none"
     >
       {/*
         The clip is a 16:9 landscape render. Forcing it into a portrait phone
@@ -46,7 +46,7 @@ export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
       */}
       <div
         className="relative w-full"
-        style={{ aspectRatio: '16 / 9', maxWidth: 'calc(100dvh * 16 / 9)' }}
+        style={{ aspectRatio: '16 / 9', maxWidth: 'calc(var(--app-height) * 16 / 9)' }}
       >
         <video
           ref={videoRef}

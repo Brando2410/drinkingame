@@ -26,8 +26,8 @@ export const ActionLog: React.FC<ActionLogProps> = ({ discardPile, isOpen, onClo
   const t = translations[lang] || translations.EN;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col gap-3 max-h-[80vh]">
+    <div className="overlay-fixed overlay-modal z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-dark-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col gap-3">
         
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
