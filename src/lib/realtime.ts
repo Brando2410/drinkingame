@@ -10,15 +10,11 @@ export type NetworkMessage =
   | { type: 'SYNC_STATE'; state: GameState }
   | { type: 'PLAY_CARD'; playerId: string; cardIds: string[]; targetId?: string }
   | { type: 'DRAW_CARD'; playerId: string }
-  | { type: 'DEFUSE_KITTEN'; playerId: string; insertPosition: number }
   | { type: 'RESPOND_FAVOR'; playerId: string; cardId: string }
   | { type: 'CLOSE_SEE_FUTURE'; playerId: string }
   | { type: 'REORDER_ALTER_FUTURE'; playerId: string; cards: Card[] }
   | { type: 'CLOSE_TREASURY'; playerId: string }
-  | { type: 'PLAY_NOPE'; playerId: string; nopeCardId: string }
-  | { type: 'PASS_NOPE'; playerId: string }
   | { type: 'CLEAR_RECEIVED_FAVOR'; playerId: string }
-  | { type: 'ACKNOWLEDGE_ELIMINATION'; playerId: string }
   | { type: 'QUIT_GAME'; playerId: string }
   | { type: 'PAUSE_GAME'; playerName: string }
   | { type: 'RESUME_GAME'; playerName: string };

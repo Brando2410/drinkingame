@@ -47,9 +47,8 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
     ALTER_FUTURE: 4,
     SHUFFLE: 4,
     EXPLODING_KITTEN: 0,
-    SOBRIETY_DEFUSE: 6,
+    SUPER_EXPLODING_KITTEN: 0,
     FAVOR: 4,
-    NOPE: 4,
     KITTEN_TREASURY: 3,
     KAMPAI: 0,
     NUKE_TOWN: 0,
@@ -94,17 +93,19 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
     }
   };
 
-  const calculateTotalCards = (counts?: Partial<Record<CardType, number>>) => {
-    const target = counts || cardCounts;
-    return Object.values(target).reduce((sum, n) => sum + (n || 0), 0);
-  };
-
   const cardTypesList: CardType[] = [
     'TARGETED_ATTACK', 'PERSONAL_ATTACK', 'ATTACK',
     'SKIP', 'SUPER_SKIP', 'REVERSE', 'DRAW_FROM_BOTTOM', 'SWAP_TOP_BOTTOM',
     'SEE_FUTURE', 'ALTER_FUTURE', 'SHUFFLE',
-    'FAVOR', 'NOPE', 'KITTEN_TREASURY'
+    'FAVOR', 'KITTEN_TREASURY'
   ];
+
+  // Only the types the deck builder actually offers count — a deck saved under
+  // the old rules can still carry counts for cards that no longer exist.
+  const calculateTotalCards = (counts?: Partial<Record<CardType, number>>) => {
+    const target = counts || cardCounts;
+    return cardTypesList.reduce((sum, type) => sum + (target[type] || 0), 0);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">

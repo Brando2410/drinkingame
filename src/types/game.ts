@@ -1,4 +1,4 @@
-export type CardType = 
+export type CardType =
   // Attack Cards (Yellow)
   | 'TARGETED_ATTACK'
   | 'PERSONAL_ATTACK'
@@ -13,11 +13,11 @@ export type CardType =
   | 'SEE_FUTURE'
   | 'ALTER_FUTURE'
   | 'SHUFFLE'
-  // Special Cards (Green / Black / Red / Amber)
+  // Bombs — never eliminate, they are pure drink penalties (Black / Red)
   | 'EXPLODING_KITTEN'
-  | 'SOBRIETY_DEFUSE'
+  | 'SUPER_EXPLODING_KITTEN'
+  // Special Cards (Black / Amber)
   | 'FAVOR'
-  | 'NOPE'
   | 'KITTEN_TREASURY'
   // Treasury Pool Unique Cards
   | 'KAMPAI'
@@ -62,29 +62,21 @@ export interface Player {
   isReady: boolean;
   isAlive: boolean;
   isBot?: boolean;
+  /** Sips accumulated over the match (bombs, attacks, Kampai, ...). */
   drinksTaken: number;
+  /** Full glasses downed: Super Bombs during play + the end-of-game shot. */
+  shotsTaken: number;
   hand: Card[];
   turnsLeft: number;
 }
 
-export type GamePhase = 
-  | 'LOBBY' 
-  | 'PLAYING' 
-  | 'DEFUSING' 
-  | 'SEEING_FUTURE' 
+export type GamePhase =
+  | 'LOBBY'
+  | 'PLAYING'
+  | 'SEEING_FUTURE'
   | 'ALTERING_FUTURE'
-  | 'FAVOR_REQUEST' 
-  | 'NOPE_WINDOW'
+  | 'FAVOR_REQUEST'
   | 'GAME_OVER';
-
-export interface NopeState {
-  actionCard: Card;
-  playedByPlayerId: string;
-  targetId?: string;
-  nopesCount: number;
-  nopeHistory: { playerId: string; playerName: string; avatarColor: string }[];
-  expiresAt: number;
-}
 
 export interface GameLog {
   id: string;
@@ -125,10 +117,16 @@ export interface GameState {
     playedBy: string;
     targetId?: string;
   } | null;
-  defusingState: {
+  /**
+   * Set the moment someone draws a Bomb, so every client can play the
+   * explosion cutscene for that exact event. `eventId` changes on every draw
+   * so a repeated bomb by the same player still re-triggers the video.
+   */
+  bombDrawState?: {
+    eventId: string;
     playerId: string;
-    kittenCard: Card;
-    expiresAt?: number;
+    playerName: string;
+    isSuper: boolean;
   } | null;
   seeFutureCards: Card[] | null;
   alterFutureCards: Card[] | null;
@@ -136,7 +134,6 @@ export interface GameState {
     requesterId: string;
     targetId: string;
   } | null;
-  nopeState: NopeState | null;
   receivedFavorCard?: {
     receiverId: string;
     card: Card;

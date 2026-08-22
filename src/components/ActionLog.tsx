@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card } from '../types/game';
-import { Language, getCardTranslation } from '../lib/i18n';
+import { Language, getCardTranslation, translations } from '../lib/i18n';
 import { ScrollText, X, Sparkles } from 'lucide-react';
 
 const playerTextColorMap: Record<string, string> = {
@@ -22,6 +22,8 @@ interface ActionLogProps {
 
 export const ActionLog: React.FC<ActionLogProps> = ({ discardPile, isOpen, onClose, lang = 'EN' }) => {
   if (!isOpen) return null;
+
+  const t = translations[lang] || translations.EN;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
@@ -61,18 +63,13 @@ export const ActionLog: React.FC<ActionLogProps> = ({ discardPile, isOpen, onClo
                         {lang === 'ITA' ? 'ha pescato' : 'draw'}
                       </span>
                     </>
-                  ) : card.type === 'NOPE' || card.customLogText === 'noped' || card.customLogText === 'noped_nope' ? (
+                  ) : card.customLogText === 'bomb' || card.customLogText === 'super_bomb' ? (
                     <>
                       <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
                         {card.playedByPlayerName || 'Player'}
                       </span>
                       <span className="text-rose-400 font-bold text-[10px] mx-0.5">
-                        {lang === 'ITA' ? 'ha annullato' : 'noped'}
-                      </span>
-                      <span className="text-white font-black">
-                        {card.targetPlayerName === 'NOPE'
-                          ? (lang === 'ITA' ? 'il NOPE' : 'NOPE')
-                          : (card.targetPlayerName || (getCardTranslation('NOPE', lang)?.title || 'Nope!'))}
+                        {card.customLogText === 'super_bomb' ? t.bombDrinkShot : t.bombDrinkSips}
                       </span>
                     </>
                   ) : card.type === 'FAVOR' && card.targetPlayerName ? (

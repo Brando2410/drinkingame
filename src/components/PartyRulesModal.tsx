@@ -31,7 +31,9 @@ export const PartyRulesModal: React.FC<PartyRulesModalProps> = ({ onClose }) => 
           <div className="p-3 bg-dark-950 rounded-xl border border-slate-800 space-y-1">
             <h4 className="font-extrabold text-brand-400 uppercase tracking-wider">Objective</h4>
             <p>
-              Avoid drawing an <strong>Exploding Kitten</strong>. If you draw one and cannot play a <strong>Defuse card</strong>, you explode and are eliminated. Last player standing wins!
+              Bombs never eliminate anyone — they only make you drink. The game ends when the deck runs dry:
+              from then on, any player forced to draw is out. <strong>The last one left standing wins</strong>, and
+              everyone else shots their glass.
             </p>
           </div>
 
@@ -40,13 +42,11 @@ export const PartyRulesModal: React.FC<PartyRulesModalProps> = ({ onClose }) => 
             <h4 className="font-extrabold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
               <Beer size={14} /> Drinking Rules
             </h4>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              Drink points are accumulated globally through game events:
-            </p>
             <ul className="list-disc list-inside text-[11px] text-amber-300/90 space-y-0.5 font-bold">
-              <li>+1 Drink Point when targeted or hit by an Attack card.</li>
-              <li>+1 Drink Point when drawing an Exploding Kitten.</li>
-              <li>Additional card effects may assign drink points.</li>
+              <li><strong>Bomb</strong>: whoever draws it takes 3 sips.</li>
+              <li><strong>Super Bomb</strong>: whoever draws it downs the whole glass.</li>
+              <li>+1 sip when targeted or hit by an Attack card.</li>
+              <li>At the end of the match everyone except the winner shots.</li>
             </ul>
           </div>
 
@@ -55,6 +55,8 @@ export const PartyRulesModal: React.FC<PartyRulesModalProps> = ({ onClose }) => 
             <h4 className="font-extrabold text-cyan-400 uppercase tracking-wider">Turn Structure</h4>
             <p>
               Play action cards from your hand. When done, draw a card from the deck to end your turn.
+              Once the deck is empty there is nothing left to draw — keep playing Skips, Attacks and
+              Reverses for as long as you can, because a forced draw knocks you out.
             </p>
           </div>
 

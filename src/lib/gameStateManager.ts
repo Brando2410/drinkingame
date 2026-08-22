@@ -1,10 +1,17 @@
-import { GameState, Player, Card, CardType, GameLog, DeckPreset } from '../types/game';
-import { prepareInitialGame, shuffleArray, insertCardAtPosition, createCard } from './deck';
+import { GameState, Player, Card, CardType, GameLog } from '../types/game';
+import { prepareInitialGame, shuffleArray, createCard } from './deck';
+
+/** Sips owed by whoever draws a regular Bomb. A Super Bomb costs a full shot. */
+export const BOMB_SIPS = 3;
+
+export function isBombCard(card: Card): boolean {
+  return card.type === 'EXPLODING_KITTEN' || card.type === 'SUPER_EXPLODING_KITTEN';
+}
 
 export function createInitialState(
-  roomId: string, 
-  hostPlayer: Player, 
-  roomName: string = 'Kitten Lobby', 
+  roomId: string,
+  hostPlayer: Player,
+  roomName: string = 'Kitten Lobby',
   deckName: string = 'Standard Kitten Deck'
 ): GameState {
   return {
@@ -21,18 +28,17 @@ export function createInitialState(
     ],
     selectedDeckName: deckName,
     activeAction: null,
-    defusingState: null,
+    bombDrawState: null,
     seeFutureCards: null,
     alterFutureCards: null,
     favorState: null,
-    nopeState: null,
     partyModeDrinking: true,
     winner: null
   };
 }
 
 export function createLog(
-  message: string, 
+  message: string,
   type: GameLog['type'],
   details?: {
     playerName?: string;
@@ -93,6 +99,7 @@ export function addBotToLobby(state: GameState): GameState {
     isAlive: true,
     isBot: true,
     drinksTaken: 0,
+    shotsTaken: 0,
     hand: [],
     turnsLeft: 1
   };
@@ -107,7 +114,7 @@ export function addBotToLobby(state: GameState): GameState {
 export function togglePlayerReady(state: GameState, playerId: string): GameState {
   if (state.phase !== 'LOBBY') return state;
 
-  const updatedPlayers = state.players.map(p => 
+  const updatedPlayers = state.players.map(p =>
     p.id === playerId ? { ...p, isReady: !p.isReady } : p
   );
 
@@ -130,6 +137,8 @@ export function startGameEngine(state: GameState): GameState {
     isReversed: false,
     drawPile,
     discardPile: [],
+    bombDrawState: null,
+    winner: null,
     logs: [
       createLog(`Game started with ${state.selectedDeckName || 'Standard Kitten Deck'}! Cards dealt to all players.`, 'system'),
       createLog(`Turn: ${updatedPlayers[0].name}`, 'action'),
@@ -138,10 +147,173 @@ export function startGameEngine(state: GameState): GameState {
   };
 }
 
+/**
+ * Whether a card can actually do something right now. Beyond the obvious
+ * (bombs are never held, Truce blocks attacks) this also rules out cards whose
+ * effect needs a deck that no longer has enough cards — which matters a lot
+ * now, because a player left with only unusable cards is forced to draw and
+ * is therefore knocked out.
+ */
+export function isCardUsable(state: GameState, player: Player, card: Card): boolean {
+  if (isBombCard(card)) return false;
+
+  if (
+    state.truceState?.active &&
+    (card.type === 'ATTACK' || card.type === 'TARGETED_ATTACK' || card.type === 'PERSONAL_ATTACK')
+  ) {
+    return false;
+  }
+
+  const deckSize = state.drawPile.length;
+
+  switch (card.type) {
+    case 'DRAW_FROM_BOTTOM':
+    case 'SEE_FUTURE':
+    case 'ALTER_FUTURE':
+    case 'NUKE_TOWN':
+      return deckSize >= 1;
+    case 'SWAP_TOP_BOTTOM':
+    case 'SHUFFLE':
+      return deckSize >= 2;
+    case 'FAVOR':
+      return state.players.some(p => p.id !== player.id && p.isAlive && p.hand.length > 0);
+    default:
+      return true;
+  }
+}
+
+export function hasUsableCard(state: GameState, player: Player): boolean {
+  return player.hand.some(card => isCardUsable(state, player, card));
+}
+
+/**
+ * End the match: the last player standing wins, everyone else downs a glass.
+ */
+function finishGame(state: GameState, winner: Player | null): GameState {
+  const playersWithFinalShot = state.players.map(p =>
+    winner && p.id === winner.id ? p : { ...p, shotsTaken: p.shotsTaken + 1 }
+  );
+
+  const finalWinner = winner
+    ? playersWithFinalShot.find(p => p.id === winner.id) || winner
+    : null;
+
+  return {
+    ...state,
+    phase: 'GAME_OVER',
+    players: playersWithFinalShot,
+    seeFutureCards: null,
+    alterFutureCards: null,
+    favorState: null,
+    receivedFavorCard: null,
+    treasuryDrawState: null,
+    winner: finalWinner,
+    logs: [
+      createLog(
+        finalWinner
+          ? `${finalWinner.name} survived the longest and wins! Everyone else shots their glass.`
+          : 'Game over.',
+        'system'
+      ),
+      ...state.logs
+    ]
+  };
+}
+
+/**
+ * Knock a player out. Only ever happens once the draw pile is empty and the
+ * player has no card left that would let them avoid drawing.
+ */
+function eliminatePlayer(state: GameState, playerId: string): GameState {
+  const player = state.players.find(p => p.id === playerId);
+  if (!player || !player.isAlive) return state;
+
+  const updatedPlayers = state.players.map(p =>
+    p.id === playerId ? { ...p, isAlive: false, hand: [] } : p
+  );
+
+  const withElimination: GameState = {
+    ...state,
+    players: updatedPlayers,
+    discardPile: [...player.hand, ...state.discardPile],
+    logs: [
+      createLog(`The deck is empty and ${player.name} had nothing left to play — eliminated!`, 'drink'),
+      ...state.logs
+    ]
+  };
+
+  const alivePlayers = updatedPlayers.filter(p => p.isAlive);
+  if (alivePlayers.length <= 1) {
+    return finishGame(withElimination, alivePlayers[0] || null);
+  }
+
+  return withElimination;
+}
+
+/**
+ * Apply a drawn Bomb: nobody is eliminated any more, the card simply costs a
+ * drink and is discarded. `bombDrawState` is what makes every client play the
+ * explosion cutscene naming the player who has to drink.
+ */
+function applyBombDraw(
+  state: GameState,
+  player: Player,
+  bombCard: Card,
+  remainingDrawPile: Card[]
+): GameState {
+  const isSuper = bombCard.type === 'SUPER_EXPLODING_KITTEN';
+
+  const stampedBomb: Card = {
+    ...bombCard,
+    playedByPlayerName: player.name,
+    playedByAvatarColor: player.avatarColor,
+    customLogText: isSuper ? 'super_bomb' : 'bomb'
+  };
+
+  const turnsLeft = player.turnsLeft - 1;
+
+  const nextState: GameState = {
+    ...state,
+    drawPile: remainingDrawPile,
+    discardPile: [stampedBomb, ...state.discardPile],
+    bombDrawState: {
+      eventId: `bomb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      playerId: player.id,
+      playerName: player.name,
+      isSuper
+    },
+    players: state.players.map(p =>
+      p.id === player.id
+        ? {
+            ...p,
+            turnsLeft: Math.max(0, turnsLeft),
+            drinksTaken: isSuper ? p.drinksTaken : p.drinksTaken + BOMB_SIPS,
+            shotsTaken: isSuper ? p.shotsTaken + 1 : p.shotsTaken
+          }
+        : p
+    ),
+    logs: [
+      createLog(
+        isSuper
+          ? `${player.name} drew a SUPER BOMB and shots the whole glass!`
+          : `${player.name} drew a Bomb and drinks ${BOMB_SIPS} sips!`,
+        'drink'
+      ),
+      ...state.logs
+    ]
+  };
+
+  if (turnsLeft <= 0) {
+    return advanceTurn(nextState);
+  }
+
+  return nextState;
+}
+
 export function resolveCardEffect(
-  state: GameState, 
-  playerId: string, 
-  card: Card, 
+  state: GameState,
+  playerId: string,
+  card: Card,
   targetId?: string
 ): GameState {
   const player = state.players.find(p => p.id === playerId);
@@ -164,10 +336,10 @@ export function resolveCardEffect(
             return { ...p, turnsLeft: 0 };
           }
           if (p.id === targetId) {
-            return { 
-              ...p, 
-              turnsLeft: (isSelfTarget ? Math.max(0, p.turnsLeft - 1) : p.turnsLeft) + 2, 
-              drinksTaken: p.drinksTaken + 1 
+            return {
+              ...p,
+              turnsLeft: (isSelfTarget ? Math.max(0, p.turnsLeft - 1) : p.turnsLeft) + 2,
+              drinksTaken: p.drinksTaken + 1
             };
           }
           return p;
@@ -183,10 +355,10 @@ export function resolveCardEffect(
       return {
         ...state,
         players: state.players.map(p => {
-          if (p.id === playerId) return { 
-            ...p, 
-            turnsLeft: p.turnsLeft + 3, 
-            drinksTaken: p.drinksTaken + 1 
+          if (p.id === playerId) return {
+            ...p,
+            turnsLeft: p.turnsLeft + 3,
+            drinksTaken: p.drinksTaken + 1
           };
           return p;
         }),
@@ -207,8 +379,8 @@ export function resolveCardEffect(
         currentTurnPlayerId: nextPlayerId,
         players: state.players.map(p => {
           if (p.id === playerId) return { ...p, turnsLeft: 0 };
-          if (p.id === nextPlayerId) return { 
-            ...p, 
+          if (p.id === nextPlayerId) return {
+            ...p,
             turnsLeft: p.turnsLeft + addedTurns,
             drinksTaken: p.drinksTaken + 1
           };
@@ -280,86 +452,18 @@ export function resolveCardEffect(
       const drawnCard = state.drawPile[bottomIndex];
       const remainingDrawPile = state.drawPile.slice(0, bottomIndex);
 
-      if (drawnCard.type === 'EXPLODING_KITTEN') {
-        const hasDefuse = player.hand.some(c => c.type === 'SOBRIETY_DEFUSE');
-
-        if (hasDefuse) {
-          if (player.isBot) {
-            const randomPos = Math.floor(Math.random() * (remainingDrawPile.length + 1));
-            const defuseCard = player.hand.find(c => c.type === 'SOBRIETY_DEFUSE')!;
-            const updatedHand = player.hand.filter(c => c.id !== defuseCard.id);
-            const updatedDiscard = [defuseCard, ...state.discardPile];
-            const updatedDrawPile = insertCardAtPosition(remainingDrawPile, drawnCard, randomPos);
-
-            let botState: GameState = {
-              ...state,
-              drawPile: updatedDrawPile,
-              discardPile: updatedDiscard,
-              players: state.players.map(p => p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: Math.max(0, p.turnsLeft - 1) } : p),
-              logs: [createLog(`${player.name} (Bot) drew Kitten from bottom & Defused it!`, 'defuse'), ...state.logs]
-            };
-
-            return advanceTurn(botState);
-          }
-
-          return {
-            ...state,
-            phase: 'DEFUSING',
-            drawPile: remainingDrawPile,
-            defusingState: { playerId, kittenCard: drawnCard, expiresAt: Date.now() + 10000 },
-            logs: [
-              createLog(`${player.name} drew Exploding Kitten from the bottom!`, 'kitten'),
-              ...state.logs
-            ]
-          };
-        } else {
-          const updatedPlayers = state.players.map(p => 
-            p.id === playerId ? { 
-              ...p, 
-              isAlive: false, 
-              drinksTaken: p.drinksTaken + 1, 
-              hand: [] 
-            } : p
-          );
-
-          const alivePlayers = updatedPlayers.filter(p => p.isAlive);
-          if (alivePlayers.length === 1) {
-            return {
-              ...state,
-              phase: 'GAME_OVER',
-              players: updatedPlayers,
-              drawPile: remainingDrawPile,
-              winner: alivePlayers[0],
-              logs: [
-                createLog(`${player.name} drew Kitten from bottom & exploded!`, 'drink'),
-                createLog(`${alivePlayers[0].name} won the game!`, 'system'),
-                ...state.logs
-              ]
-            };
-          }
-
-          const nextTurnState: GameState = {
-            ...state,
-            players: updatedPlayers,
-            drawPile: remainingDrawPile,
-            logs: [
-              createLog(`${player.name} drew Kitten from bottom & exploded!`, 'drink'),
-              ...state.logs
-            ]
-          };
-
-          return advanceTurn(nextTurnState);
-        }
+      if (isBombCard(drawnCard)) {
+        return applyBombDraw(state, player, drawnCard, remainingDrawPile);
       }
 
       // Safe card drawn from bottom
       const updatedHand = [...player.hand, drawnCard];
       const updatedTurnsLeft = player.turnsLeft - 1;
 
-      let updatedState: GameState = {
+      const updatedState: GameState = {
         ...state,
         drawPile: remainingDrawPile,
-        players: state.players.map(p => 
+        players: state.players.map(p =>
           p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: Math.max(0, updatedTurnsLeft) } : p
         ),
         logs: [
@@ -480,7 +584,7 @@ export function resolveCardEffect(
         'KAMPAI',
         'NUKE_TOWN',
         'TRUCE',
-        'SOBRIETY_DEFUSE',
+        'SKIP',
         'SUPER_SKIP',
         'ALTER_FUTURE',
         'SWAP_TOP_BOTTOM'
@@ -506,33 +610,24 @@ export function resolveCardEffect(
     }
 
     case 'KAMPAI': {
-      const discardedDefuses: Card[] = [];
-      const updatedPlayers = state.players.map(p => {
-        if (!p.isAlive) return p;
-        const defuseIndex = p.hand.findIndex(c => c.type === 'SOBRIETY_DEFUSE');
-        let newHand = [...p.hand];
-        if (defuseIndex !== -1) {
-          discardedDefuses.push(newHand[defuseIndex]);
-          newHand.splice(defuseIndex, 1);
-        }
-        return { ...p, hand: newHand, drinksTaken: p.drinksTaken + 1 };
-      });
-      const msg = `${player.name} played KAMPAI! All players discarded a Defuse (if held) & took 1 Drink!`;
+      const updatedPlayers = state.players.map(p =>
+        p.isAlive ? { ...p, drinksTaken: p.drinksTaken + 1 } : p
+      );
+      const msg = `${player.name} played KAMPAI! Every player still in the game takes 1 sip!`;
       return {
         ...state,
         players: updatedPlayers,
-        discardPile: [...discardedDefuses, ...state.discardPile],
         logs: [createLog(msg, 'drink'), ...state.logs]
       };
     }
 
     case 'NUKE_TOWN': {
-      const kittens = state.drawPile.filter(c => c.type === 'EXPLODING_KITTEN');
-      const nonKittens = state.drawPile.filter(c => c.type !== 'EXPLODING_KITTEN');
-      const msg = `${player.name} played NUKE TOWN! All Exploding Kittens moved to top of deck & turn skipped!`;
+      const bombs = state.drawPile.filter(c => isBombCard(c));
+      const nonBombs = state.drawPile.filter(c => !isBombCard(c));
+      const msg = `${player.name} played NUKE TOWN! All Bombs moved to top of deck & turn skipped!`;
       const stateWithNuke: GameState = {
         ...state,
-        drawPile: [...kittens, ...nonKittens],
+        drawPile: [...bombs, ...nonBombs],
         logs: [createLog(msg, 'kitten'), ...state.logs],
         players: state.players.map(p => p.id === playerId ? { ...p, turnsLeft: 0 } : p)
       };
@@ -561,9 +656,9 @@ export function resolveCardEffect(
 }
 
 export function handlePlayCard(
-  state: GameState, 
-  playerId: string, 
-  cardIds: string[], 
+  state: GameState,
+  playerId: string,
+  cardIds: string[],
   targetId?: string
 ): GameState {
   if (state.phase !== 'PLAYING') return state;
@@ -586,9 +681,6 @@ export function handlePlayCard(
   if (cardsToPlay.length === 0) return state;
 
   const card = cardsToPlay[0];
-  if (card.type === 'SOBRIETY_DEFUSE' || card.type === 'NOPE' || card.type === 'EXPLODING_KITTEN') {
-    return state;
-  }
 
   // Block Attack cards if Truce is active
   if (state.truceState?.active && (card.type === 'ATTACK' || card.type === 'TARGETED_ATTACK' || card.type === 'PERSONAL_ATTACK')) {
@@ -601,10 +693,14 @@ export function handlePlayCard(
     };
   }
 
+  // Bombs can't be played, and a card whose effect needs a deck that no longer
+  // has enough cards is a no-op — don't burn it for nothing.
+  if (!isCardUsable(state, player, card)) return state;
+
   const remainingHand = player.hand.filter(c => !cardIds.includes(c.id));
   const newDiscardPile = [...cardsToPlay, ...state.discardPile];
 
-  let nextState: GameState = {
+  const nextState: GameState = {
     ...state,
     players: state.players.map(p => p.id === playerId ? { ...p, hand: remainingHand } : p),
     discardPile: newDiscardPile,
@@ -615,202 +711,29 @@ export function handlePlayCard(
     }
   };
 
-  // Check if ANY OPPONENT (alive player other than the card player) holds a NOPE card
-  const opponentsHaveNope = nextState.players.some(p => p.id !== playerId && p.isAlive && p.hand.some(c => c.type === 'NOPE'));
-
-  if (opponentsHaveNope) {
-    return {
-      ...nextState,
-      phase: 'NOPE_WINDOW',
-      nopeState: {
-        actionCard: card,
-        playedByPlayerId: playerId,
-        targetId,
-        nopesCount: 0,
-        nopeHistory: [],
-        expiresAt: Date.now() + 4500
-      }
-    };
-  }
-
-  // If no opponent holds a NOPE card, resolve the card effect immediately!
   return resolveCardEffect(nextState, playerId, card, targetId);
-}
-
-export function handlePlayNope(state: GameState, playerId: string, nopeCardId: string): GameState {
-  if (!state.nopeState) return state;
-  const player = state.players.find(p => p.id === playerId);
-  if (!player || !player.isAlive) return state;
-
-  const lastPlayedById = state.nopeState.nopeHistory.length > 0
-    ? state.nopeState.nopeHistory[state.nopeState.nopeHistory.length - 1].playerId
-    : state.nopeState.playedByPlayerId;
-
-  // Cannot Nope your own card or your own Nope
-  if (playerId === lastPlayedById) return state;
-
-  const nopeCard = player.hand.find(c => c.id === nopeCardId);
-  if (!nopeCard) return state;
-
-  const newNopesCount = state.nopeState.nopesCount + 1;
-  const isTargetingNope = newNopesCount > 1;
-
-  const targetCardTitle = isTargetingNope ? 'NOPE' : state.nopeState.actionCard.title;
-
-  const stampedNope: Card = {
-    ...nopeCard,
-    playedByPlayerName: player.name,
-    playedByAvatarColor: player.avatarColor,
-    targetPlayerName: targetCardTitle,
-    customLogText: isTargetingNope ? 'noped_nope' : 'noped'
-  };
-
-  const updatedHand = player.hand.filter(c => c.id !== nopeCardId);
-  const updatedDiscard = [stampedNope, ...state.discardPile];
-
-  const newHistory = [
-    ...state.nopeState.nopeHistory,
-    { playerId, playerName: player.name, avatarColor: player.avatarColor }
-  ];
-
-  const logMessage = isTargetingNope
-    ? `${player.name} NOPED the NOPE! (${state.nopeState.actionCard.title} is ACTIVE again)`
-    : `${player.name} NOPED ${state.nopeState.actionCard.title}!`;
-
-  return {
-    ...state,
-    players: state.players.map(p => p.id === playerId ? { ...p, hand: updatedHand } : p),
-    discardPile: updatedDiscard,
-    nopeState: {
-      ...state.nopeState,
-      nopesCount: newNopesCount,
-      nopeHistory: newHistory,
-      expiresAt: Date.now() + 3500
-    },
-    logs: [
-      createLog(logMessage, 'action'),
-      ...state.logs
-    ]
-  };
-}
-
-export function handleResolveNopeWindow(state: GameState): GameState {
-  if (state.phase !== 'NOPE_WINDOW' || !state.nopeState) return state;
-
-  const { actionCard, playedByPlayerId, targetId, nopesCount } = state.nopeState;
-  const isNoped = nopesCount % 2 === 1;
-
-  const stateWithoutNope: GameState = {
-    ...state,
-    phase: 'PLAYING',
-    nopeState: null
-  };
-
-  if (isNoped) {
-    const playedByPlayer = state.players.find(p => p.id === playedByPlayerId);
-    return {
-      ...stateWithoutNope,
-      logs: [
-        createLog(`${actionCard.title} played by ${playedByPlayer?.name || 'Player'} was NOPED and cancelled!`, 'kitten'),
-        ...state.logs
-      ]
-    };
-  }
-
-  // Nopes count is even (0, 2...) -> Action proceeds!
-  const proceedLogs = nopesCount > 0
-    ? [createLog(`NOPE on ${actionCard.title} was NOPED! ${actionCard.title} proceeds!`, 'action'), ...state.logs]
-    : state.logs;
-
-  const stateForProceed: GameState = {
-    ...stateWithoutNope,
-    logs: proceedLogs
-  };
-
-  return resolveCardEffect(stateForProceed, playedByPlayerId, actionCard, targetId);
 }
 
 export function handleDrawCard(state: GameState, playerId: string): GameState {
   if (state.phase !== 'PLAYING') return state;
   if (state.currentTurnPlayerId !== playerId) return state;
-  if (state.drawPile.length === 0) return state;
 
   const player = state.players.find(p => p.id === playerId);
   if (!player || !player.isAlive) return state;
 
+  // Deck exhausted: there is nothing left to draw, so being forced to draw is
+  // what knocks you out. The player who goes out last wins the match.
+  if (state.drawPile.length === 0) {
+    const afterElimination = eliminatePlayer(state, playerId);
+    if (afterElimination.phase === 'GAME_OVER') return afterElimination;
+    return advanceTurn(afterElimination);
+  }
+
   const drawnCard = state.drawPile[0];
   const remainingDrawPile = state.drawPile.slice(1);
 
-  if (drawnCard.type === 'EXPLODING_KITTEN') {
-    const hasDefuse = player.hand.some(c => c.type === 'SOBRIETY_DEFUSE');
-
-    if (hasDefuse) {
-      if (player.isBot) {
-        const randomPos = Math.floor(Math.random() * (remainingDrawPile.length + 1));
-        const defuseCard = player.hand.find(c => c.type === 'SOBRIETY_DEFUSE')!;
-        const updatedHand = player.hand.filter(c => c.id !== defuseCard.id);
-        const updatedDiscard = [defuseCard, ...state.discardPile];
-        const updatedDrawPile = insertCardAtPosition(remainingDrawPile, drawnCard, randomPos);
-
-        let botState: GameState = {
-          ...state,
-          drawPile: updatedDrawPile,
-          discardPile: updatedDiscard,
-          players: state.players.map(p => p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: Math.max(0, p.turnsLeft - 1) } : p),
-          logs: [createLog(`${player.name} (Bot) drew Kitten & Defused it!`, 'defuse'), ...state.logs]
-        };
-
-        return advanceTurn(botState);
-      }
-
-      return {
-        ...state,
-        phase: 'DEFUSING',
-        drawPile: remainingDrawPile,
-        defusingState: { playerId, kittenCard: drawnCard, expiresAt: Date.now() + 10000 },
-        logs: [
-          createLog(`${player.name} drew an Exploding Kitten!`, 'kitten'),
-          ...state.logs
-        ]
-      };
-    } else {
-      const updatedPlayers = state.players.map(p => 
-        p.id === playerId ? { 
-          ...p, 
-          isAlive: false, 
-          drinksTaken: p.drinksTaken + 1, 
-          hand: [] 
-        } : p
-      );
-
-      const alivePlayers = updatedPlayers.filter(p => p.isAlive);
-      if (alivePlayers.length === 1) {
-        return {
-          ...state,
-          phase: 'GAME_OVER',
-          players: updatedPlayers,
-          drawPile: remainingDrawPile,
-          winner: alivePlayers[0],
-          logs: [
-            createLog(`${player.name} exploded & was eliminated!`, 'drink'),
-            createLog(`${alivePlayers[0].name} won the game!`, 'system'),
-            ...state.logs
-          ]
-        };
-      }
-
-      const nextTurnState: GameState = {
-        ...state,
-        players: updatedPlayers,
-        drawPile: remainingDrawPile,
-        logs: [
-          createLog(`${player.name} exploded and was eliminated!`, 'drink'),
-          ...state.logs
-        ]
-      };
-
-      return advanceTurn(nextTurnState);
-    }
+  if (isBombCard(drawnCard)) {
+    return applyBombDraw(state, player, drawnCard, remainingDrawPile);
   }
 
   const updatedHand = [...player.hand, drawnCard];
@@ -830,11 +753,11 @@ export function handleDrawCard(state: GameState, playerId: string): GameState {
     customLogText: 'draw'
   };
 
-  let updatedState: GameState = {
+  const updatedState: GameState = {
     ...state,
     drawPile: remainingDrawPile,
     discardPile: [drawLogCard, ...state.discardPile],
-    players: state.players.map(p => 
+    players: state.players.map(p =>
       p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: Math.max(0, updatedTurnsLeft) } : p
     ),
     logs: [
@@ -850,51 +773,9 @@ export function handleDrawCard(state: GameState, playerId: string): GameState {
   return updatedState;
 }
 
-export function handleDefuseKitten(
-  state: GameState, 
-  playerId: string, 
-  insertPosition: number
-): GameState {
-  if (state.phase !== 'DEFUSING' || !state.defusingState) return state;
-  if (state.defusingState.playerId !== playerId) return state;
-
-  const player = state.players.find(p => p.id === playerId);
-  if (!player) return state;
-
-  const defuseCard = player.hand.find(c => c.type === 'SOBRIETY_DEFUSE');
-  if (!defuseCard) return state;
-
-  const updatedHand = player.hand.filter(c => c.id !== defuseCard.id);
-  const updatedDiscard = [defuseCard, ...state.discardPile];
-
-  const updatedDrawPile = insertCardAtPosition(state.drawPile, state.defusingState.kittenCard, insertPosition);
-  const updatedTurnsLeft = Math.max(0, player.turnsLeft - 1);
-
-  let nextState: GameState = {
-    ...state,
-    phase: 'PLAYING',
-    drawPile: updatedDrawPile,
-    discardPile: updatedDiscard,
-    defusingState: null,
-    players: state.players.map(p => 
-      p.id === playerId ? { ...p, hand: updatedHand, turnsLeft: updatedTurnsLeft } : p
-    ),
-    logs: [
-      createLog(`${player.name} defused the Kitten & put it back into the deck.`, 'defuse'),
-      ...state.logs
-    ]
-  };
-
-  if (updatedTurnsLeft <= 0) {
-    return advanceTurn(nextState);
-  }
-
-  return nextState;
-}
-
 export function handleRespondFavor(
-  state: GameState, 
-  targetId: string, 
+  state: GameState,
+  targetId: string,
   cardId: string
 ): GameState {
   if (state.phase !== 'FAVOR_REQUEST' || !state.favorState) return state;
@@ -959,7 +840,8 @@ export function handleReorderAlterFuture(state: GameState, reorderedCards: Card[
   };
 }
 
-export function advanceTurn(state: GameState): GameState {
+/** Hand the turn to the next living player, without any elimination logic. */
+function rotateTurn(state: GameState): GameState {
   const nextPlayerId = getNextAlivePlayerId(state, state.currentTurnPlayerId);
   const nextPlayer = state.players.find(p => p.id === nextPlayerId);
 
@@ -975,7 +857,7 @@ export function advanceTurn(state: GameState): GameState {
     ...state,
     truceState: updatedTruceState,
     currentTurnPlayerId: nextPlayerId,
-    players: state.players.map(p => 
+    players: state.players.map(p =>
       p.id === nextPlayerId ? { ...p, turnsLeft: 1 } : p
     ),
     logs: [
@@ -983,6 +865,28 @@ export function advanceTurn(state: GameState): GameState {
       ...newLogs
     ]
   };
+}
+
+export function advanceTurn(state: GameState): GameState {
+  let next = rotateTurn(state);
+
+  // Once the deck runs dry, a player who holds nothing playable has no way to
+  // avoid drawing and goes out on the spot. That can chain through several
+  // players in a row, so keep resolving until someone can actually act.
+  let guard = 0;
+  while (next.phase === 'PLAYING' && next.drawPile.length === 0 && guard < next.players.length + 2) {
+    guard++;
+
+    const current = next.players.find(p => p.id === next.currentTurnPlayerId);
+    if (!current || !current.isAlive) break;
+    if (hasUsableCard(next, current)) break;
+
+    const afterElimination = eliminatePlayer(next, current.id);
+    if (afterElimination.phase === 'GAME_OVER') return afterElimination;
+    next = rotateTurn(afterElimination);
+  }
+
+  return next;
 }
 
 export function handleCloseTreasuryModal(state: GameState): GameState {
@@ -1020,72 +924,7 @@ export function processBotTurn(state: GameState): GameState {
     }
   }
 
-  // 1. NOPE_WINDOW phase bot handling
-  if (state.phase === 'NOPE_WINDOW' && state.nopeState) {
-    const lastPlayedById = state.nopeState.nopeHistory.length > 0
-      ? state.nopeState.nopeHistory[state.nopeState.nopeHistory.length - 1].playerId
-      : state.nopeState.playedByPlayerId;
-
-    const eligibleBotsWithNope = state.players.filter(p => 
-      p.isBot && 
-      p.isAlive && 
-      p.id !== lastPlayedById && 
-      p.hand.some(c => c.type === 'NOPE')
-    );
-
-    if (eligibleBotsWithNope.length > 0 && Math.random() < 0.45) {
-      const bot = eligibleBotsWithNope[Math.floor(Math.random() * eligibleBotsWithNope.length)];
-      const nopeCard = bot.hand.find(c => c.type === 'NOPE');
-      if (nopeCard) {
-        return handlePlayNope(state, bot.id, nopeCard.id);
-      }
-    }
-  }
-
-  // 2. DEFUSING phase bot handling
-  if (state.phase === 'DEFUSING' && state.defusingState) {
-    const defusingPlayer = state.players.find(p => p.id === state.defusingState?.playerId);
-    if (defusingPlayer && defusingPlayer.isBot) {
-      const hasDefuse = defusingPlayer.hand.some(c => c.type === 'SOBRIETY_DEFUSE');
-      if (hasDefuse) {
-        const randomPos = Math.floor(Math.random() * (state.drawPile.length + 1));
-        return handleDefuseKitten(state, defusingPlayer.id, randomPos);
-      } else {
-        // Explode & eliminate
-        const alivePlayers = state.players.filter(p => p.id !== defusingPlayer.id && p.isAlive);
-        const updatedPlayers = state.players.map(p => 
-          p.id === defusingPlayer.id ? { ...p, isAlive: false } : p
-        );
-
-        if (alivePlayers.length === 1) {
-          return {
-            ...state,
-            phase: 'GAME_OVER',
-            players: updatedPlayers,
-            winner: alivePlayers[0],
-            logs: [
-              createLog(`${defusingPlayer.name} exploded & was eliminated!`, 'drink'),
-              createLog(`${alivePlayers[0].name} won the game!`, 'system'),
-              ...state.logs
-            ]
-          };
-        }
-
-        return advanceTurn({
-          ...state,
-          phase: 'PLAYING',
-          defusingState: null,
-          players: updatedPlayers,
-          logs: [
-            createLog(`${defusingPlayer.name} exploded and was eliminated!`, 'drink'),
-            ...state.logs
-          ]
-        });
-      }
-    }
-  }
-
-  // 2. FAVOR_REQUEST phase bot handling
+  // 1. FAVOR_REQUEST phase bot handling
   if (state.phase === 'FAVOR_REQUEST' && state.favorState) {
     const targetPlayer = state.players.find(p => p.id === state.favorState?.targetId);
     if (targetPlayer && targetPlayer.isBot && targetPlayer.hand.length > 0) {
@@ -1094,7 +933,7 @@ export function processBotTurn(state: GameState): GameState {
     }
   }
 
-  // 3. SEEING_FUTURE / ALTERING_FUTURE bot handling
+  // 2. SEEING_FUTURE / ALTERING_FUTURE bot handling
   if ((state.phase === 'SEEING_FUTURE' || state.phase === 'ALTERING_FUTURE')) {
     const currentTurnPlayer = state.players.find(p => p.id === state.currentTurnPlayerId);
     if (currentTurnPlayer && currentTurnPlayer.isBot) {
@@ -1107,22 +946,18 @@ export function processBotTurn(state: GameState): GameState {
     }
   }
 
-  // 4. PLAYING phase bot handling
+  // 3. PLAYING phase bot handling
   if (state.phase === 'PLAYING') {
     const currentTurnPlayer = state.players.find(p => p.id === state.currentTurnPlayerId);
     if (currentTurnPlayer && currentTurnPlayer.isBot && currentTurnPlayer.isAlive) {
-      // 85% chance bot plays an action card if available
-      let playableCards = currentTurnPlayer.hand.filter(c => 
-        c.type !== 'SOBRIETY_DEFUSE' && c.type !== 'EXPLODING_KITTEN' && c.type !== 'NOPE'
+      const playableCards = currentTurnPlayer.hand.filter(c =>
+        isCardUsable(state, currentTurnPlayer, c)
       );
 
-      if (state.truceState?.active) {
-        playableCards = playableCards.filter(c => 
-          c.type !== 'ATTACK' && c.type !== 'TARGETED_ATTACK' && c.type !== 'PERSONAL_ATTACK'
-        );
-      }
+      // With an empty deck, drawing means going out — so play whatever is left.
+      const playChance = state.drawPile.length === 0 ? 1 : 0.85;
 
-      if (playableCards.length > 0 && Math.random() < 0.85) {
+      if (playableCards.length > 0 && Math.random() < playChance) {
         const cardToPlay = playableCards[Math.floor(Math.random() * playableCards.length)];
         let targetId: string | undefined = undefined;
 
@@ -1157,26 +992,14 @@ export function handleQuitGame(state: GameState, playerId: string): GameState {
   const updatedDiscardPile = [...player.hand, ...state.discardPile];
 
   // 2. Mark player as eliminated (isAlive = false, hand = [])
-  const updatedPlayers = state.players.map(p => 
+  const updatedPlayers = state.players.map(p =>
     p.id === playerId ? { ...p, isAlive: false, hand: [] } : p
   );
 
   // 3. Clear active sub-states if quitting player was part of them
-  let updatedDefusingState = state.defusingState;
-
-  if (state.defusingState?.playerId === playerId) {
-    updatedDiscardPile.unshift(state.defusingState.kittenCard);
-    updatedDefusingState = null;
-  }
-
   let updatedFavorState = state.favorState;
   if (state.favorState && (state.favorState.requesterId === playerId || state.favorState.targetId === playerId)) {
     updatedFavorState = null;
-  }
-
-  let updatedNopeState = state.nopeState;
-  if (state.nopeState && (state.nopeState.playedByPlayerId === playerId || state.nopeState.targetId === playerId)) {
-    updatedNopeState = null;
   }
 
   const newLogs = [
@@ -1188,32 +1011,21 @@ export function handleQuitGame(state: GameState, playerId: string): GameState {
   const alivePlayers = updatedPlayers.filter(p => p.isAlive);
 
   if (alivePlayers.length <= 1) {
-    const winner = alivePlayers.length === 1 ? alivePlayers[0] : null;
-    if (winner) {
-      newLogs.unshift(createLog(`${winner.name} won the game!`, 'system'));
-    }
-    return {
-      ...state,
-      phase: 'GAME_OVER',
-      players: updatedPlayers,
-      discardPile: updatedDiscardPile,
-      defusingState: null,
-      favorState: null,
-      nopeState: null,
-      seeFutureCards: null,
-      alterFutureCards: null,
-      receivedFavorCard: null,
-      winner,
-      logs: newLogs
-    };
+    return finishGame(
+      {
+        ...state,
+        players: updatedPlayers,
+        discardPile: updatedDiscardPile,
+        logs: newLogs
+      },
+      alivePlayers[0] || null
+    );
   }
 
   // 5. If game continues, adjust phase and turn
   let nextPhase = state.phase;
   if (
-    (state.phase === 'DEFUSING' && state.defusingState?.playerId === playerId) ||
     (state.phase === 'FAVOR_REQUEST' && (state.favorState?.requesterId === playerId || state.favorState?.targetId === playerId)) ||
-    (state.phase === 'NOPE_WINDOW' && state.nopeState?.playedByPlayerId === playerId) ||
     (state.phase === 'SEEING_FUTURE' && state.currentTurnPlayerId === playerId) ||
     (state.phase === 'ALTERING_FUTURE' && state.currentTurnPlayerId === playerId)
   ) {
@@ -1225,9 +1037,7 @@ export function handleQuitGame(state: GameState, playerId: string): GameState {
     phase: nextPhase,
     players: updatedPlayers,
     discardPile: updatedDiscardPile,
-    defusingState: updatedDefusingState,
     favorState: updatedFavorState,
-    nopeState: updatedNopeState,
     seeFutureCards: state.currentTurnPlayerId === playerId ? null : state.seeFutureCards,
     alterFutureCards: state.currentTurnPlayerId === playerId ? null : state.alterFutureCards,
     receivedFavorCard: state.receivedFavorCard?.receiverId === playerId ? null : state.receivedFavorCard,
@@ -1249,4 +1059,3 @@ export function clearReceivedFavorCard(state: GameState, playerId: string): Game
     receivedFavorCard: null
   };
 }
-

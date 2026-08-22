@@ -8,20 +8,19 @@ import { TopHeader } from './TopHeader';
 import { SettingsModal } from './SettingsModal';
 import { SelectTargetModal } from './SelectTargetModal';
 import { ReceivedFavorModal } from './ReceivedFavorModal';
-import { ExplodingKittenModal } from './ExplodingKittenModal';
 import { SeeFutureModal } from './SeeFutureModal';
 import { AlterFutureModal } from './AlterFutureModal';
 import { FavorModal } from './FavorModal';
 import { GameOverModal } from './GameOverModal';
 import { PartyRulesModal } from './PartyRulesModal';
 import { DiscardPileModal } from './DiscardPileModal';
-import { NopeWindowModal } from './NopeWindowModal';
 import { KittenTreasuryModal } from './KittenTreasuryModal';
 import { ExplosionVideoModal } from './ExplosionVideoModal';
-import { Layers, Flame, LogOut, Shield } from 'lucide-react';
+import { Flame, LogOut, Shield, Skull } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { triggerVibration, VIBRATION_PATTERNS } from '../lib/vibration';
-import { playDrawSound, playShuffleSound, playErrorSound, playCardPlaySound, playAttackSound, playCardAcquiredSound } from '../lib/sound';
+import { isCardUsable } from '../lib/gameStateManager';
+import { playDrawSound, playShuffleSound, playCardPlaySound, playAttackSound, playCardAcquiredSound } from '../lib/sound';
 
 interface GameBoardProps {
   lang?: Language;
@@ -30,28 +29,14 @@ interface GameBoardProps {
   localPlayerId: string;
   onPlayCard: (cardIds: string[], targetId?: string) => void;
   onDrawCard: () => void;
-  onDefuseKitten: (insertPosition: number) => void;
-  onAcknowledgeElimination: () => void;
   onRespondFavor: (cardId: string) => void;
   onCloseSeeFuture: () => void;
   onReorderAlterFuture: (reorderedCards: Card[]) => void;
   onCloseTreasuryModal?: () => void;
-  onPlayNope: (nopeCardId: string) => void;
-  onPassNope: () => void;
   onPlayAgain: () => void;
   onQuitGame: () => void;
   onClearReceivedFavor?: () => void;
 }
-
-const avatarColorGradients: Record<string, string> = {
-  rose: 'from-rose-500 to-pink-600 border-rose-300',
-  cyan: 'from-cyan-500 to-blue-600 border-cyan-300',
-  amber: 'from-amber-500 to-orange-600 border-amber-300',
-  emerald: 'from-emerald-500 to-teal-600 border-emerald-300',
-  purple: 'from-purple-500 to-indigo-600 border-purple-300',
-  indigo: 'from-indigo-500 to-purple-600 border-indigo-300',
-  blue: 'from-blue-600 to-indigo-700 border-blue-300'
-};
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   lang = 'EN',
@@ -60,14 +45,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   localPlayerId,
   onPlayCard,
   onDrawCard,
-  onDefuseKitten,
-  onAcknowledgeElimination,
   onRespondFavor,
   onCloseSeeFuture,
   onReorderAlterFuture,
   onCloseTreasuryModal = () => {},
-  onPlayNope,
-  onPassNope,
   onPlayAgain,
   onQuitGame,
   onClearReceivedFavor
@@ -99,35 +80,32 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const prevTurnPlayerRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevDrawPileLengthRef = useRef<number>(gameState.drawPile.length);
-  const prevNopeCountRef = useRef<number>(gameState.nopeState?.nopesCount || 0);
   const prevTreasuryCardKeyRef = useRef<string | null>(null);
   const prevFavorCardKeyRef = useRef<string | null>(null);
 
   // Explosion Video Modal State
-  const [showExplosionVideo, setShowExplosionVideo] = useState<{ playerName: string } | null>(null);
-  const prevAlivePlayerIdsRef = useRef<string[]>(gameState.players.filter(p => p.isAlive).map(p => p.id));
+  const [showExplosionVideo, setShowExplosionVideo] = useState<{ playerName: string; isSuper: boolean } | null>(null);
+  const prevBombEventIdRef = useRef<string | null>(gameState.bombDrawState?.eventId || null);
 
-  // Trigger Explosion Video Modal when ANY player (local, opponent, or bot) is eliminated
+  // Play the explosion cutscene on every Bomb draw, for everyone at the table.
+  // Bombs no longer eliminate — the cutscene simply announces who has to drink.
   useEffect(() => {
-    if (!gameState) return;
-    const currentAliveIds = gameState.players.filter(p => p.isAlive).map(p => p.id);
+    const bomb = gameState.bombDrawState;
+    if (!bomb) return;
+    if (bomb.eventId === prevBombEventIdRef.current) return;
 
-    if (prevAlivePlayerIdsRef.current.length > 0 && prevAlivePlayerIdsRef.current.length > currentAliveIds.length) {
-      const eliminatedId = prevAlivePlayerIdsRef.current.find(id => !currentAliveIds.includes(id));
-      const eliminatedPlayer = gameState.players.find(p => p.id === eliminatedId);
-      if (eliminatedPlayer) {
-        setShowExplosionVideo({ playerName: eliminatedPlayer.name });
-      }
+    prevBombEventIdRef.current = bomb.eventId;
+    setShowExplosionVideo({ playerName: bomb.playerName, isSuper: bomb.isSuper });
+
+    if (bomb.playerId === localPlayerId) {
+      triggerVibration(VIBRATION_PATTERNS.EXPLODING_KITTEN);
     }
+  }, [gameState.bombDrawState, localPlayerId]);
 
-    prevAlivePlayerIdsRef.current = currentAliveIds;
-  }, [gameState.players]);
-
-  // Trigger Haptic Vibration when turn starts or Exploding Kitten is drawn
+  // Trigger Haptic Vibration when the local player's turn starts
   useEffect(() => {
     if (!gameState) return;
 
-    // Trigger 1: Turn starts for local player
     if (
       gameState.phase === 'PLAYING' &&
       gameState.currentTurnPlayerId === localPlayerId &&
@@ -136,18 +114,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       triggerVibration(VIBRATION_PATTERNS.YOUR_TURN);
     }
     prevTurnPlayerRef.current = gameState.currentTurnPlayerId;
-
-    // Trigger 2: Exploding Kitten drawn by local player
-    if (
-      gameState.phase === 'DEFUSING' &&
-      gameState.defusingState?.playerId === localPlayerId &&
-      prevPhaseRef.current !== 'DEFUSING'
-    ) {
-      triggerVibration(VIBRATION_PATTERNS.EXPLODING_KITTEN);
-    }
     prevPhaseRef.current = gameState.phase;
 
-  }, [gameState.phase, gameState.currentTurnPlayerId, gameState.defusingState, localPlayerId]);
+  }, [gameState.phase, gameState.currentTurnPlayerId, localPlayerId]);
 
   // 1. Audio Trigger: Play Draw Sound when ANY player (local, opponent, or bot) draws a card
   useEffect(() => {
@@ -226,6 +195,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
 
   const topDiscardCard = gameState.discardPile[0];
+  const isDeckEmpty = gameState.drawPile.length === 0;
+
+  // Single source of truth for "can this card do anything right now?", shared
+  // with the rules engine so the hand never offers a move the host would reject.
+  const canUseCard = (card: Card) =>
+    !!localPlayer && isCardUsable(gameState, localPlayer, card);
 
   const executePlayCard = (cardIds: string[], targetId?: string) => {
     const playedCard = localPlayer?.hand.find(c => cardIds.includes(c.id));
@@ -239,10 +214,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const playedCard = localPlayer?.hand.find(c => cardIds.includes(c.id));
     if (!playedCard) return;
 
-    // Defuse, Nope, and Kitten cards cannot be played directly during regular turns
-    if (playedCard.type === 'SOBRIETY_DEFUSE' || playedCard.type === 'NOPE' || playedCard.type === 'EXPLODING_KITTEN') {
-      return;
-    }
+    if (!canUseCard(playedCard)) return;
 
     // If card requires selecting a target player (e.g. TARGETED_ATTACK, FAVOR), trigger Target Modal!
     if (playedCard.type === 'TARGETED_ATTACK' || playedCard.type === 'FAVOR') {
@@ -392,28 +364,59 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 disabled={!isCurrentTurn || !localPlayer.isAlive}
                 size="md"
               >
-                {/* Base Draw Button inside Draw Pile */}
+                {/* Base Draw Button inside Draw Pile. With an empty deck this
+                    is the move that knocks you out, so it says so plainly. */}
                 {isCurrentTurn && localPlayer.isAlive && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDrawCardAnimated();
                     }}
-                    className="w-full py-2 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-heading font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 touch-btn transition-colors shadow-xl border border-emerald-300/40"
+                    className={`w-full py-2 px-2 text-white font-heading font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 touch-btn transition-colors shadow-xl border ${
+                      isDeckEmpty
+                        ? 'bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 border-rose-300/40'
+                        : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border-emerald-300/40'
+                    }`}
                   >
-                    <Flame size={14} className="text-amber-300 animate-bounce" />
-                    <span>{t.drawCard || (lang === 'ITA' ? 'Pesca' : 'Draw')}</span>
+                    {isDeckEmpty ? (
+                      <Skull size={14} className="text-rose-200" />
+                    ) : (
+                      <Flame size={14} className="text-amber-300 animate-bounce" />
+                    )}
+                    <span>
+                      {isDeckEmpty
+                        ? t.drawAndDieButton
+                        : (t.drawCard || (lang === 'ITA' ? 'Pesca' : 'Draw'))}
+                    </span>
                   </button>
                 )}
               </CardComponent>
             </div>
           </div>
-          <span className="text-xs font-mono font-extrabold text-brand-400 bg-dark-900 px-3 py-0.5 rounded-full border border-slate-800 shadow-md">
-            {gameState.drawPile.length} {t.cardsLeft || (lang === 'ITA' ? 'carte' : 'cards')}
+          <span className={`text-xs font-mono font-extrabold px-3 py-0.5 rounded-full border shadow-md ${
+            isDeckEmpty
+              ? 'text-rose-300 bg-rose-950/80 border-rose-500/50'
+              : 'text-brand-400 bg-dark-900 border-slate-800'
+          }`}>
+            {isDeckEmpty
+              ? t.deckEmpty
+              : `${gameState.drawPile.length} ${t.cardsLeft || (lang === 'ITA' ? 'carte' : 'cards')}`}
           </span>
         </div>
 
       </div>
+
+      {/* Sudden-death banner: once the deck is dry, the forced draw is fatal */}
+      {isDeckEmpty && gameState.phase !== 'GAME_OVER' && (
+        <div className="w-full max-w-md px-4 shrink-0 z-20">
+          <div className="w-full rounded-xl bg-rose-950/85 border border-rose-500/50 px-3 py-1.5 flex items-center justify-center gap-2 shadow-lg">
+            <Skull className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+            <span className="text-[10px] font-bold text-rose-100 uppercase tracking-wide text-center leading-tight">
+              {t.lastStandWarning}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Bottom Hand Carousel */}
       <HandCarousel
@@ -423,14 +426,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         onPlayCard={handlePlayCardSubmit}
         turnsLeft={localPlayer.turnsLeft}
         disabled={!localPlayer.isAlive || gameState.phase !== 'PLAYING'}
-        truceActive={gameState.truceState?.active}
+        canUseCard={canUseCard}
         last3PlayedCards={gameState.discardPile.slice(0, 3)}
-        defusingInfo={gameState.phase === 'DEFUSING' && gameState.defusingState ? {
-          isDefusing: true,
-          defusingPlayerName: gameState.players.find(p => p.id === gameState.defusingState?.playerId)?.name,
-          isLocalPlayer: gameState.defusingState.playerId === localPlayerId,
-          expiresAt: gameState.defusingState.expiresAt
-        } : undefined}
       />
 
       {/* Reworked Action Log Modal */}
@@ -508,17 +505,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         />
       )}
 
-      {gameState.phase === 'DEFUSING' && gameState.defusingState && gameState.defusingState.playerId === localPlayerId && (
-        <ExplodingKittenModal
-          kittenCard={gameState.defusingState.kittenCard}
-          hasDefuseCard={localPlayer.hand.some(c => c.type === 'SOBRIETY_DEFUSE')}
-          deckCount={gameState.drawPile.length}
-          onDefuse={onDefuseKitten}
-          onAcknowledgeElimination={onAcknowledgeElimination}
-          expiresAt={gameState.defusingState.expiresAt}
-        />
-      )}
-
       {gameState.phase === 'SEEING_FUTURE' && gameState.seeFutureCards && isCurrentTurn && (
         <SeeFutureModal
           cards={gameState.seeFutureCards}
@@ -544,19 +530,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       {gameState.phase === 'GAME_OVER' && (
         <GameOverModal
+          lang={lang}
           winner={gameState.winner}
           players={gameState.players}
           onPlayAgain={onPlayAgain}
-        />
-      )}
-
-      {gameState.phase === 'NOPE_WINDOW' && gameState.nopeState && (
-        <NopeWindowModal
-          lang={lang}
-          nopeState={gameState.nopeState}
-          localPlayer={localPlayer}
-          onPlayNope={onPlayNope}
-          onPassNope={onPassNope}
         />
       )}
 
@@ -585,6 +562,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {showExplosionVideo && (
         <ExplosionVideoModal
           playerName={showExplosionVideo.playerName}
+          isSuper={showExplosionVideo.isSuper}
           lang={lang}
           onClose={() => setShowExplosionVideo(null)}
         />

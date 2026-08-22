@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Card, CardCategory, CardType } from '../types/game';
+import { Card, CardCategory } from '../types/game';
 import { Language, translations, getCardTranslation } from '../lib/i18n';
 import { CardComponent } from './CardComponent';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUp, Clock } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { playCardPlaySound, playErrorSound } from '../lib/sound';
 
 interface HandCarouselProps {
@@ -12,15 +12,10 @@ interface HandCarouselProps {
   onPlayCard: (cardIds: string[]) => void;
   turnsLeft: number;
   disabled?: boolean;
-  truceActive?: boolean;
+  /** Supplied by the board, straight from the rules engine. */
+  canUseCard: (card: Card) => boolean;
   lang?: Language;
   last3PlayedCards?: Card[];
-  defusingInfo?: {
-    isDefusing: boolean;
-    defusingPlayerName?: string;
-    isLocalPlayer: boolean;
-    expiresAt?: number;
-  };
 }
 
 interface CardGroup {
@@ -46,47 +41,19 @@ const CATEGORY_ORDER: Record<CardCategory, number> = {
   attack: 4
 };
 
-const UNPLAYABLE_CARD_TYPES: CardType[] = ['SOBRIETY_DEFUSE', 'NOPE', 'EXPLODING_KITTEN'];
-
-const isCardPlayableDuringTurn = (card: Card, truceActive?: boolean) => {
-  if (UNPLAYABLE_CARD_TYPES.includes(card.type)) return false;
-  if (truceActive && (card.category === 'attack' || card.type === 'ATTACK' || card.type === 'TARGETED_ATTACK' || card.type === 'PERSONAL_ATTACK')) {
-    return false;
-  }
-  return true;
-};
-
 export const HandCarousel: React.FC<HandCarouselProps> = ({
   hand,
   isCurrentTurn,
   onPlayCard,
   disabled,
-  truceActive,
+  canUseCard,
   lang = 'EN',
-  last3PlayedCards = [],
-  defusingInfo
+  last3PlayedCards = []
 }) => {
   const t = translations[lang] || translations.EN;
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [playingCardType, setPlayingCardType] = useState<string | null>(null);
   const [centerDragY, setCenterDragY] = useState(0);
-  const [defuseTimerSeconds, setDefuseTimerSeconds] = useState<number>(10);
-
-  useEffect(() => {
-    if (!defusingInfo?.isDefusing) return;
-
-    const updateSeconds = () => {
-      if (defusingInfo.expiresAt) {
-        setDefuseTimerSeconds(Math.max(0, Math.ceil((defusingInfo.expiresAt - Date.now()) / 1000)));
-      } else {
-        setDefuseTimerSeconds(10);
-      }
-    };
-
-    updateSeconds();
-    const interval = setInterval(updateSeconds, 500);
-    return () => clearInterval(interval);
-  }, [defusingInfo?.isDefusing, defusingInfo?.expiresAt]);
 
   const rollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -181,7 +148,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
   };
 
   const handleCardSwipeUp = (group: CardGroup) => {
-    if (disabled || !isCurrentTurn || !isCardPlayableDuringTurn(group.card, truceActive)) {
+    if (disabled || !isCurrentTurn || !canUseCard(group.card)) {
       playErrorSound();
       return;
     }
@@ -197,7 +164,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
   };
 
   const centerGroup = groupedCards[selectedIndex];
-  const isCenterPlayable = centerGroup && isCurrentTurn && !disabled && isCardPlayableDuringTurn(centerGroup.card, truceActive);
+  const isCenterPlayable = centerGroup && isCurrentTurn && !disabled && canUseCard(centerGroup.card);
 
   // Native Pointer Event Gesture System for strict gesture routing (Horizontal Carousel vs Vertical Play)
   const isPointerDownRef = useRef(false);
@@ -311,18 +278,13 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                     {lang === 'ITA' ? 'ha pescato' : 'draw'}
                   </span>
                 </>
-              ) : card.type === 'NOPE' || card.customLogText === 'noped' || card.customLogText === 'noped_nope' ? (
+              ) : card.customLogText === 'bomb' || card.customLogText === 'super_bomb' ? (
                 <>
                   <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
                     {card.playedByPlayerName || 'Player'}
                   </span>
                   <span className="text-rose-400 font-bold text-[10px] mx-0.5">
-                    {lang === 'ITA' ? 'ha annullato' : 'noped'}
-                  </span>
-                  <span className="text-white font-black">
-                    {card.targetPlayerName === 'NOPE'
-                      ? (lang === 'ITA' ? 'il NOPE' : 'NOPE')
-                      : (card.targetPlayerName || (getCardTranslation('NOPE', lang)?.title || 'Nope!'))}
+                    {card.customLogText === 'super_bomb' ? t.bombDrinkShot : t.bombDrinkSips}
                   </span>
                 </>
               ) : card.type === 'FAVOR' && card.targetPlayerName ? (
@@ -371,26 +333,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
             </motion.div>
           ))}
           {/* Bottom Standalone Hint Text (Pure text & icon with no background or border) */}
-          {defusingInfo?.isDefusing ? (
-            <motion.div
-              key="defusing_hint_bubble"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -14 }}
-              className="flex items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-center text-rose-400 animate-pulse drop-shadow-md shrink-0"
-            >
-              <Clock size={14} className="text-rose-400 shrink-0 animate-spin" />
-              <span>
-                {defusingInfo.isLocalPlayer
-                  ? (lang === 'ITA' 
-                      ? `Stai reinserendo la Bomba nel mazzo (${defuseTimerSeconds}s)...` 
-                      : `Re-inserting Bomb into deck (${defuseTimerSeconds}s)...`)
-                  : (lang === 'ITA' 
-                      ? `${defusingInfo.defusingPlayerName || 'Giocatore'} sta reinserendo la Bomba nel mazzo (${defuseTimerSeconds}s)...` 
-                      : `${defusingInfo.defusingPlayerName || 'Player'} is re-inserting Bomb into deck (${defuseTimerSeconds}s)...`)}
-              </span>
-            </motion.div>
-          ) : isCurrentTurn && !disabled && (
+          {isCurrentTurn && !disabled && (
             <motion.div
               key="swipe_hint_bubble"
               initial={{ opacity: 0, y: 14 }}
@@ -430,7 +373,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
               const diff = idx - selectedIndex;
               const isCenter = diff === 0;
               const isPlaying = playingCardType === group.card.type;
-              const canSwipeUp = isCenter && isCurrentTurn && !disabled && isCardPlayableDuringTurn(group.card, truceActive);
+              const canSwipeUp = isCenter && isCurrentTurn && !disabled && canUseCard(group.card);
 
               // Fan geometry transforms (center card resting y = 0)
               const rotation = diff * 7.5; // Fan rotation angle (center card = 0deg vertical)

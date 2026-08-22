@@ -16,12 +16,11 @@ import {
   Wand2,
   Shuffle,
   Skull,
-  ShieldCheck,
   HeartHandshake,
-  Ban,
   Gift,
   Beer,
   Bomb,
+  Radiation,
   Handshake,
   type LucideIcon
 } from 'lucide-react';
@@ -39,13 +38,12 @@ const CARD_TYPE_ICONS: Record<CardType, LucideIcon> = {
   SEE_FUTURE: Eye,
   ALTER_FUTURE: Wand2,
   SHUFFLE: Shuffle,
-  EXPLODING_KITTEN: Skull,
-  SOBRIETY_DEFUSE: ShieldCheck,
+  EXPLODING_KITTEN: Bomb,
+  SUPER_EXPLODING_KITTEN: Skull,
   FAVOR: HeartHandshake,
-  NOPE: Ban,
   KITTEN_TREASURY: Gift,
   KAMPAI: Beer,
-  NUKE_TOWN: Bomb,
+  NUKE_TOWN: Radiation,
   TRUCE: Handshake
 };
 
@@ -60,10 +58,10 @@ const CATEGORY_THEME: Record<CardColorScheme, { accent: string; headerBg: string
   yellow: { accent: '#c2410c', headerBg: '#f1d9c7' }, // attack
   blue: { accent: '#1d4ed8', headerBg: '#d7dbe7' },   // defense
   purple: { accent: '#7c3aed', headerBg: '#e6d8eb' }, // utility
-  green: { accent: '#047857', headerBg: '#d3e2d3' },  // defuse
-  red: { accent: '#b91c1c', headerBg: '#f0d3c9' },    // nope
+  green: { accent: '#047857', headerBg: '#d3e2d3' },  // spare
+  red: { accent: '#b91c1c', headerBg: '#f0d3c9' },    // super bomb
   amber: { accent: '#92400e', headerBg: '#e9d9c7' },  // treasury
-  black: { accent: '#1f2937', headerBg: '#d7d5cd' }   // special / danger
+  black: { accent: '#1f2937', headerBg: '#d7d5cd' }   // special / bomb
 };
 
 /** Every pixel dimension that scales with card size, in one place. */

@@ -7,16 +7,13 @@ import {
   removePlayerFromLobby,
   addBotToLobby,
   togglePlayerReady, 
-  startGameEngine, 
-  handlePlayCard, 
-  handleDrawCard, 
-  handleDefuseKitten, 
-  handleRespondFavor, 
+  startGameEngine,
+  handlePlayCard,
+  handleDrawCard,
+  handleRespondFavor,
   handleCloseSeeFuture,
   handleReorderAlterFuture,
   handleCloseTreasuryModal,
-  handlePlayNope,
-  handleResolveNopeWindow,
   handleQuitGame,
   clearReceivedFavorCard,
   processBotTurn
@@ -65,6 +62,7 @@ export function App() {
     turnsLeft: 1,
     isAlive: true,
     drinksTaken: 0,
+    shotsTaken: 0,
     isBot: false
   });
 
@@ -228,9 +226,6 @@ export function App() {
         case 'DRAW_CARD':
           applyHostAction(state => handleDrawCard(state, msg.playerId));
           break;
-        case 'DEFUSE_KITTEN':
-          applyHostAction(state => handleDefuseKitten(state, msg.playerId, msg.insertPosition));
-          break;
         case 'RESPOND_FAVOR':
           applyHostAction(state => handleRespondFavor(state, msg.playerId, msg.cardId));
           break;
@@ -243,24 +238,8 @@ export function App() {
         case 'CLOSE_TREASURY':
           applyHostAction(state => handleCloseTreasuryModal(state));
           break;
-        case 'PLAY_NOPE':
-          applyHostAction(state => handlePlayNope(state, msg.playerId, msg.nopeCardId));
-          break;
-        case 'PASS_NOPE':
-          applyHostAction(state => handleResolveNopeWindow(state));
-          break;
         case 'CLEAR_RECEIVED_FAVOR':
           applyHostAction(state => clearReceivedFavorCard(state, msg.playerId));
-          break;
-        case 'ACKNOWLEDGE_ELIMINATION':
-          applyHostAction(state => ({
-            ...state,
-            phase: 'PLAYING',
-            defusingState: null,
-            players: state.players.map(p =>
-              p.id === msg.playerId ? { ...p, isAlive: false, hand: [] } : p
-            )
-          }));
           break;
         case 'QUIT_GAME':
           applyHostAction(state => handleQuitGame(state, msg.playerId));
@@ -283,12 +262,10 @@ export function App() {
 
     const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
     const isBotTurn = currentTurnPlayer?.isBot && currentTurnPlayer.isAlive;
-    const isBotDefusing = gameState.phase === 'DEFUSING' && gameState.players.find(p => p.id === gameState.defusingState?.playerId)?.isBot;
     const isBotFavor = gameState.phase === 'FAVOR_REQUEST' && gameState.players.find(p => p.id === gameState.favorState?.targetId)?.isBot;
     const isBotFuture = (gameState.phase === 'SEEING_FUTURE' || gameState.phase === 'ALTERING_FUTURE') && currentTurnPlayer?.isBot;
-    const isBotNope = gameState.phase === 'NOPE_WINDOW';
 
-    if (!isBotTurn && !isBotDefusing && !isBotFavor && !isBotFuture && !isBotNope) return;
+    if (!isBotTurn && !isBotFavor && !isBotFuture) return;
 
     const timer = setTimeout(() => {
       applyHostAction(state => processBotTurn(state));
@@ -296,43 +273,6 @@ export function App() {
 
     return () => clearTimeout(timer);
   }, [gameState, localPlayer.isHost]);
-
-  // Automatic Defuse Window Countdown Resolver (10s auto-insert fallback) — host-only
-  useEffect(() => {
-    if (!gameState || !localPlayer.isHost || gameState.phase !== 'DEFUSING' || !gameState.defusingState) return;
-
-    const delayMs = gameState.defusingState.expiresAt
-      ? Math.max(100, gameState.defusingState.expiresAt - Date.now())
-      : 10000;
-
-    const timer = setTimeout(() => {
-      applyHostAction(state => {
-        if (state.phase !== 'DEFUSING' || !state.defusingState) return state;
-        const randomPos = Math.floor(Math.random() * (state.drawPile.length + 1));
-        return handleDefuseKitten(state, state.defusingState.playerId, randomPos);
-      });
-    }, delayMs);
-
-    return () => clearTimeout(timer);
-  }, [gameState?.phase, gameState?.defusingState?.expiresAt, gameState?.defusingState?.playerId, localPlayer.isHost]);
-
-  // Automatic Nope Window Countdown Resolver — host-only
-  useEffect(() => {
-    if (!gameState || !localPlayer.isHost || gameState.phase !== 'NOPE_WINDOW' || !gameState.nopeState) return;
-
-    const delayMs = gameState.nopeState.expiresAt
-      ? Math.max(100, gameState.nopeState.expiresAt - Date.now())
-      : 4500;
-
-    const timer = setTimeout(() => {
-      applyHostAction(state => {
-        if (state.phase !== 'NOPE_WINDOW' || !state.nopeState) return state;
-        return handleResolveNopeWindow(state);
-      });
-    }, delayMs);
-
-    return () => clearTimeout(timer);
-  }, [gameState?.phase, gameState?.nopeState?.expiresAt, gameState?.nopeState?.nopesCount, localPlayer.isHost]);
 
   // Handlers for lobby flow
   const handleCreateLobbySubmit = (lobbyName: string) => {
@@ -493,31 +433,6 @@ export function App() {
     }
   };
 
-  const handleDefuseKittenSubmit = (insertPosition: number) => {
-    if (!gameState) return;
-    if (localPlayer.isHost) {
-      applyHostAction(state => handleDefuseKitten(state, localPlayer.id, insertPosition));
-    } else {
-      realtime.send({ type: 'DEFUSE_KITTEN', playerId: localPlayer.id, insertPosition });
-    }
-  };
-
-  const handleAcknowledgeElimination = () => {
-    if (!gameState) return;
-    const eliminate = (state: GameState): GameState => ({
-      ...state,
-      phase: 'PLAYING',
-      defusingState: null,
-      players: state.players.map(p => p.id === localPlayer.id ? { ...p, isAlive: false, hand: [] } : p)
-    });
-
-    if (localPlayer.isHost) {
-      applyHostAction(eliminate);
-    } else {
-      realtime.send({ type: 'ACKNOWLEDGE_ELIMINATION', playerId: localPlayer.id });
-    }
-  };
-
   const handleRespondFavorSubmit = (cardId: string) => {
     if (!gameState) return;
     if (localPlayer.isHost) {
@@ -560,24 +475,6 @@ export function App() {
       applyHostAction(state => clearReceivedFavorCard(state, localPlayer.id));
     } else {
       realtime.send({ type: 'CLEAR_RECEIVED_FAVOR', playerId: localPlayer.id });
-    }
-  };
-
-  const handlePlayNopeSubmit = (nopeCardId: string) => {
-    if (!gameState) return;
-    if (localPlayer.isHost) {
-      applyHostAction(state => handlePlayNope(state, localPlayer.id, nopeCardId));
-    } else {
-      realtime.send({ type: 'PLAY_NOPE', playerId: localPlayer.id, nopeCardId });
-    }
-  };
-
-  const handlePassNopeSubmit = () => {
-    if (!gameState) return;
-    if (localPlayer.isHost) {
-      applyHostAction(state => handleResolveNopeWindow(state));
-    } else {
-      realtime.send({ type: 'PASS_NOPE', playerId: localPlayer.id });
     }
   };
 
@@ -792,14 +689,10 @@ export function App() {
           localPlayerId={localPlayer.id}
           onPlayCard={handlePlayCardSubmit}
           onDrawCard={handleDrawCardSubmit}
-          onDefuseKitten={handleDefuseKittenSubmit}
-          onAcknowledgeElimination={handleAcknowledgeElimination}
           onRespondFavor={handleRespondFavorSubmit}
           onCloseSeeFuture={handleCloseSeeFutureSubmit}
           onReorderAlterFuture={handleReorderAlterFutureSubmit}
           onCloseTreasuryModal={handleCloseTreasurySubmit}
-          onPlayNope={handlePlayNopeSubmit}
-          onPassNope={handlePassNopeSubmit}
           onPlayAgain={handleLeaveLobbyExplicit}
           onQuitGame={handleQuitGameSubmit}
           onClearReceivedFavor={handleClearReceivedFavorSubmit}

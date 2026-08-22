@@ -47,13 +47,16 @@ export function getDeckPresetByNameOrId(deckNameOrId?: string): DeckPreset {
   );
 }
 
+/** Cards dealt to every player at the start of the match. */
+export const STARTING_HAND_SIZE = 5;
+
 export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
   updatedPlayers: Player[];
   drawPile: Card[];
 } {
   const playerCount = players.length;
   let actionPool: Card[] = [];
-  
+
   const selectedPreset = getDeckPresetByNameOrId(deckNameOrId);
   const cardCounts = selectedPreset.cardCounts || {};
 
@@ -61,14 +64,14 @@ export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
     'TARGETED_ATTACK', 'PERSONAL_ATTACK', 'ATTACK',
     'SKIP', 'SUPER_SKIP', 'REVERSE', 'DRAW_FROM_BOTTOM', 'SWAP_TOP_BOTTOM',
     'SEE_FUTURE', 'ALTER_FUTURE', 'SHUFFLE',
-    'FAVOR', 'NOPE', 'KITTEN_TREASURY'
+    'FAVOR', 'KITTEN_TREASURY'
   ];
 
   playableCardTypes.forEach(type => {
     const template = CARD_TEMPLATES[type];
     if (!template) return;
-    const count = cardCounts[type] !== undefined 
-      ? cardCounts[type]! 
+    const count = cardCounts[type] !== undefined
+      ? cardCounts[type]!
       : template.countInStandardDeck;
 
     for (let i = 0; i < count; i++) {
@@ -80,9 +83,9 @@ export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
 
   let poolIndex = 0;
   const updatedPlayers = players.map(player => {
-    const hand: Card[] = [createCard('SOBRIETY_DEFUSE')];
-    
-    for (let c = 0; c < 4; c++) {
+    const hand: Card[] = [];
+
+    for (let c = 0; c < STARTING_HAND_SIZE; c++) {
       if (poolIndex < actionPool.length) {
         hand.push(actionPool[poolIndex]);
         poolIndex++;
@@ -94,39 +97,33 @@ export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
       hand: shuffleArray(hand),
       isAlive: true,
       turnsLeft: 1,
-      drinksTaken: 0
+      drinksTaken: 0,
+      shotsTaken: 0
     };
   });
 
   const remainingActionCards = actionPool.slice(poolIndex);
 
-  const kittenCount = Math.max(1, playerCount - 1);
-  const kittenCards: Card[] = [];
-  for (let k = 0; k < kittenCount; k++) {
-    kittenCards.push(createCard('EXPLODING_KITTEN'));
-  }
+  // Bombs no longer knock anyone out, so the deck can afford plenty of them —
+  // each one is simply a drink handed to whoever is unlucky enough to draw it.
+  const bombCount = playerCount + 2;
+  const superBombCount = Math.max(1, Math.ceil(playerCount / 3));
 
-  const extraDefuseCount = Math.max(2, 6 - playerCount);
-  const extraDefuses: Card[] = [];
-  for (let d = 0; d < extraDefuseCount; d++) {
-    extraDefuses.push(createCard('SOBRIETY_DEFUSE'));
+  const bombCards: Card[] = [];
+  for (let k = 0; k < bombCount; k++) {
+    bombCards.push(createCard('EXPLODING_KITTEN'));
+  }
+  for (let k = 0; k < superBombCount; k++) {
+    bombCards.push(createCard('SUPER_EXPLODING_KITTEN'));
   }
 
   const finalDrawPile = shuffleArray([
     ...remainingActionCards,
-    ...kittenCards,
-    ...extraDefuses
+    ...bombCards
   ]);
 
   return {
     updatedPlayers,
     drawPile: finalDrawPile
   };
-}
-
-export function insertCardAtPosition(deck: Card[], card: Card, position: number): Card[] {
-  const safePosition = Math.max(0, Math.min(position, deck.length));
-  const newDeck = [...deck];
-  newDeck.splice(safePosition, 0, card);
-  return newDeck;
 }
