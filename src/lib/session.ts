@@ -5,9 +5,10 @@ const SESSION_KEY = 'bk_active_session';
 /**
  * Bump whenever the rules change the shape of a saved GameState. A session
  * stored under an older version is dropped instead of being restored into an
- * engine that no longer understands it (bombs/defuses/nopes reshuffle, 2).
+ * engine that no longer understands it (bombs/defuses/nopes reshuffle, 2;
+ * deck-driven bombs, custom cards and hand size, 3).
  */
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 
 export interface ActiveSession {
   roomId: string;

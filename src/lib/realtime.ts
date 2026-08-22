@@ -5,6 +5,7 @@ export type NetworkMessage =
   | { type: 'JOIN_LOBBY'; player: Player }
   | { type: 'PLAYER_LEAVE'; playerId: string }
   | { type: 'TOGGLE_READY'; playerId: string }
+  | { type: 'SET_HAND_SIZE'; handSize: number }
   | { type: 'UPDATE_PROFILE'; playerId: string; name: string; avatarColor: string }
   | { type: 'REQUEST_SYNC' }
   | { type: 'SYNC_STATE'; state: GameState }

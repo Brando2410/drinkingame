@@ -2,7 +2,8 @@ import React from 'react';
 import { Player, DeckPreset } from '../types/game';
 import { Language, translations } from '../lib/i18n';
 import { DEFAULT_DECK_PRESETS } from '../lib/cardDefinitions';
-import { Users, Bot, UserX, Crown, LogOut, Layers, ChevronDown } from 'lucide-react';
+import { getDeckTotals, getMaxHandSize, MIN_HAND_SIZE } from '../lib/deck';
+import { Users, Bot, UserX, Crown, LogOut, Layers, ChevronDown, Hand, Minus, Plus } from 'lucide-react';
 import { AvatarFrame } from './AvatarFrame';
 
 interface LobbyViewProps {
@@ -20,6 +21,8 @@ interface LobbyViewProps {
   onRemovePlayer: (playerId: string) => void;
   onLeaveLobby: () => void;
   onSelectDeckName: (deckName: string) => void;
+  handSize: number;
+  onSetHandSize: (handSize: number) => void;
   partyModeDrinking: boolean;
 }
 
@@ -47,6 +50,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onRemovePlayer,
   onLeaveLobby,
   onSelectDeckName,
+  handSize,
+  onSetHandSize,
   partyModeDrinking
 }) => {
   const t = translations[lang];
@@ -63,6 +68,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   const allDecks = [...DEFAULT_DECK_PRESETS, ...customDecks];
   const currentDeck = allDecks.find(d => d.name === deckName) || allDecks[0];
+
+  const deckTotals = getDeckTotals(currentDeck);
+  const maxHandSize = getMaxHandSize(currentDeck, players.length);
+  const effectiveHandSize = Math.min(Math.max(handSize || MIN_HAND_SIZE, MIN_HAND_SIZE), maxHandSize);
 
   const allReady = players.length >= 2 && players.every(p => p.isReady || p.isHost);
 
@@ -117,6 +126,51 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               <span className="text-[9px] font-mono text-slate-500 font-normal">Selected by Host</span>
             </div>
           )}
+        </div>
+
+        {/* Starting hand size. The ceiling is the deck's total divided by the
+            number of players, so the table is never dealt more than exists. */}
+        <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-800/80">
+          <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <Hand size={13} className="text-brand-400" /> {t.startingHand}:
+          </label>
+
+          <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-dark-950 border border-slate-800">
+            {isHost ? (
+              <button
+                onClick={() => onSetHandSize(effectiveHandSize - 1)}
+                disabled={effectiveHandSize <= MIN_HAND_SIZE}
+                className="w-8 h-8 shrink-0 rounded-lg bg-dark-800 border border-slate-700 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center touch-btn"
+                aria-label="-1"
+              >
+                <Minus size={14} />
+              </button>
+            ) : (
+              <span className="w-8 shrink-0" />
+            )}
+
+            <div className="flex flex-col items-center min-w-0">
+              <span className="text-lg font-mono font-black text-brand-400 leading-none">
+                {effectiveHandSize}
+              </span>
+              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wide mt-0.5 text-center leading-tight">
+                {t.maxLabel} {maxHandSize} · {deckTotals.playable + deckTotals.custom} {t.dealableCards}
+              </span>
+            </div>
+
+            {isHost ? (
+              <button
+                onClick={() => onSetHandSize(effectiveHandSize + 1)}
+                disabled={effectiveHandSize >= maxHandSize}
+                className="w-8 h-8 shrink-0 rounded-lg bg-brand-600/30 border border-brand-500/50 text-brand-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center touch-btn"
+                aria-label="+1"
+              >
+                <Plus size={14} />
+              </button>
+            ) : (
+              <span className="w-8 shrink-0" />
+            )}
+          </div>
         </div>
       </div>
 

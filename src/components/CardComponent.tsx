@@ -22,6 +22,7 @@ import {
   Bomb,
   Radiation,
   Handshake,
+  Sparkles,
   type LucideIcon
 } from 'lucide-react';
 
@@ -44,7 +45,8 @@ const CARD_TYPE_ICONS: Record<CardType, LucideIcon> = {
   KITTEN_TREASURY: Gift,
   KAMPAI: Beer,
   NUKE_TOWN: Radiation,
-  TRUCE: Handshake
+  TRUCE: Handshake,
+  CUSTOM: Sparkles
 };
 
 /**
@@ -61,7 +63,8 @@ const CATEGORY_THEME: Record<CardColorScheme, { accent: string; headerBg: string
   green: { accent: '#047857', headerBg: '#d3e2d3' },  // spare
   red: { accent: '#b91c1c', headerBg: '#f0d3c9' },    // super bomb
   amber: { accent: '#92400e', headerBg: '#e9d9c7' },  // treasury
-  black: { accent: '#1f2937', headerBg: '#d7d5cd' }   // special / bomb
+  black: { accent: '#1f2937', headerBg: '#d7d5cd' },  // special / bomb
+  custom: { accent: '#0e7490', headerBg: '#d0deda' }  // player-authored
 };
 
 /** Every pixel dimension that scales with card size, in one place. */
@@ -76,11 +79,12 @@ const SIZE_SPEC: Record<CardSize, {
   bodyPadX: number;
   gap: number;
   radius: number;
+  tag: number;
 }> = {
-  sm:     { box: 'w-28 h-[148px]',       badge: 28, icon: 16, title: 11,   headerPadY: 6,  headerPadX: 6,  bodyPadY: 5, bodyPadX: 7,  gap: 4, radius: 12 },
-  md:     { box: 'w-36 h-[190px]',       badge: 36, icon: 20, title: 14,   headerPadY: 8,  headerPadX: 8,  bodyPadY: 6, bodyPadX: 9,  gap: 5, radius: 14 },
-  handMd: { box: 'w-[180px] h-[238px]',  badge: 46, icon: 26, title: 18,   headerPadY: 10, headerPadX: 10, bodyPadY: 8, bodyPadX: 12, gap: 7, radius: 16 },
-  lg:     { box: 'w-52 h-[274px]',       badge: 54, icon: 30, title: 21,   headerPadY: 12, headerPadX: 12, bodyPadY: 9, bodyPadX: 14, gap: 8, radius: 18 }
+  sm:     { box: 'w-28 h-[148px]',       badge: 28, icon: 16, title: 11,   headerPadY: 6,  headerPadX: 6,  bodyPadY: 5, bodyPadX: 7,  gap: 4, radius: 12, tag: 7 },
+  md:     { box: 'w-36 h-[190px]',       badge: 36, icon: 20, title: 14,   headerPadY: 8,  headerPadX: 8,  bodyPadY: 6, bodyPadX: 9,  gap: 5, radius: 14, tag: 8 },
+  handMd: { box: 'w-[180px] h-[238px]',  badge: 46, icon: 26, title: 18,   headerPadY: 10, headerPadX: 10, bodyPadY: 8, bodyPadX: 12, gap: 7, radius: 16, tag: 10 },
+  lg:     { box: 'w-52 h-[274px]',       badge: 54, icon: 30, title: 21,   headerPadY: 12, headerPadX: 12, bodyPadY: 9, bodyPadX: 14, gap: 8, radius: 18, tag: 11 }
 };
 
 interface CardComponentProps {
@@ -193,6 +197,25 @@ export const CardComponent: React.FC<CardComponentProps> = ({
           gap: spec.gap
         }}
       >
+        {/* CUSTOM tag — marks a card the players wrote themselves, so it reads
+            as a house rule rather than a rule the engine enforces. It leads the
+            header (instead of floating in a corner) so it can never collide
+            with the icon badge or the stack counter at the smaller sizes. */}
+        {card.type === 'CUSTOM' && (
+          <span
+            className="rounded-full font-sans font-extrabold uppercase leading-none shrink-0"
+            style={{
+              fontSize: spec.tag,
+              letterSpacing: '0.09em',
+              padding: `${Math.round(spec.tag * 0.4)}px ${Math.round(spec.tag * 0.75)}px`,
+              background: theme.accent,
+              color: 'var(--card-stock)'
+            }}
+          >
+            Custom
+          </span>
+        )}
+
         <div
           className="rounded-full flex items-center justify-center shrink-0 shadow-md"
           style={{ width: spec.badge, height: spec.badge, background: theme.accent }}

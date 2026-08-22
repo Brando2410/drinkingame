@@ -19,10 +19,18 @@ interface HandCarouselProps {
 }
 
 interface CardGroup {
+  key: string;
   card: Card;
   count: number;
   allIds: string[];
 }
+
+/**
+ * Cards stack by type — except custom cards, where the type says nothing about
+ * which house rule the card carries, so each definition stacks on its own.
+ */
+const groupKeyOf = (card: Card) =>
+  card.type === 'CUSTOM' ? `CUSTOM_${card.customCardId || card.title}` : card.type;
 
 const playerTextColorMap: Record<string, string> = {
   rose: 'text-rose-400 font-extrabold',
@@ -35,6 +43,7 @@ const playerTextColorMap: Record<string, string> = {
 };
 
 const CATEGORY_ORDER: Record<CardCategory, number> = {
+  custom: 0,
   special: 1,
   utility: 2,
   defense: 3,
@@ -62,12 +71,14 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
     const map = new Map<string, CardGroup>();
 
     hand.forEach(c => {
-      if (map.has(c.type)) {
-        const group = map.get(c.type)!;
-        group.count += 1;
-        group.allIds.push(c.id);
+      const key = groupKeyOf(c);
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        existing.allIds.push(c.id);
       } else {
-        map.set(c.type, {
+        map.set(key, {
+          key,
           card: c,
           count: 1,
           allIds: [c.id]
@@ -95,7 +106,8 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
     if (hand.length > prevHandLengthRef.current && hand.length > 0) {
       const newlyDrawnCard = hand[hand.length - 1];
       if (newlyDrawnCard) {
-        const drawnGroupIdx = groupedCards.findIndex(g => g.card.type === newlyDrawnCard.type || g.allIds.includes(newlyDrawnCard.id));
+        const drawnKey = groupKeyOf(newlyDrawnCard);
+        const drawnGroupIdx = groupedCards.findIndex(g => g.key === drawnKey || g.allIds.includes(newlyDrawnCard.id));
         if (drawnGroupIdx !== -1) {
           setSelectedIndex(drawnGroupIdx);
         }
@@ -153,7 +165,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
       return;
     }
 
-    setPlayingCardType(group.card.type);
+    setPlayingCardType(group.key);
     playCardPlaySound();
 
     setTimeout(() => {
@@ -372,7 +384,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
             {groupedCards.map((group, idx) => {
               const diff = idx - selectedIndex;
               const isCenter = diff === 0;
-              const isPlaying = playingCardType === group.card.type;
+              const isPlaying = playingCardType === group.key;
               const canSwipeUp = isCenter && isCurrentTurn && !disabled && canUseCard(group.card);
 
               // Fan geometry transforms (center card resting y = 0)
@@ -385,7 +397,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
 
               return (
                 <motion.div
-                  key={group.card.type}
+                  key={group.key}
                   initial={false}
                   animate={
                     isPlaying
@@ -424,7 +436,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
         <div className="flex items-center gap-1.5 mt-1 z-30">
           {groupedCards.map((g, idx) => (
             <button
-              key={g.card.type}
+              key={g.key}
               onClick={() => animateToTargetIndex(idx)}
               className={`w-2 h-2 rounded-full transition-all ${
                 idx === selectedIndex

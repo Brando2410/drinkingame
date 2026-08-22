@@ -1,4 +1,4 @@
-import { Card, CardType, Player, DeckPreset } from '../types/game';
+import { Card, CardType, Player, DeckPreset, DeckCustomCardEntry, CustomCardDefinition } from '../types/game';
 import { CARD_TEMPLATES, DEFAULT_DECK_PRESETS } from './cardDefinitions';
 
 export function shuffleArray<T>(array: T[]): T[] {
@@ -24,6 +24,33 @@ export function createCard(type: CardType): Card {
   };
 }
 
+/** Build a playable card from a player-authored definition. */
+export function createCustomCard(definition: CustomCardDefinition): Card {
+  const template = CARD_TEMPLATES.CUSTOM;
+  return {
+    id: `CUSTOM_${definition.id}_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`,
+    type: 'CUSTOM',
+    customCardId: definition.id,
+    title: definition.title || template.title,
+    subtitle: template.subtitle,
+    description: definition.description || template.description,
+    ruleText: definition.description || template.ruleText,
+    category: template.category,
+    colorScheme: template.colorScheme,
+  };
+}
+
+/** Bombs are drawn, never dealt or played — they are handled apart everywhere. */
+export const BOMB_CARD_TYPES: CardType[] = ['EXPLODING_KITTEN', 'SUPER_EXPLODING_KITTEN'];
+
+/** The standard types a deck is built from, in deck-builder display order. */
+export const BUILDABLE_CARD_TYPES: CardType[] = [
+  'TARGETED_ATTACK', 'PERSONAL_ATTACK', 'ATTACK',
+  'SKIP', 'SUPER_SKIP', 'REVERSE', 'DRAW_FROM_BOTTOM', 'SWAP_TOP_BOTTOM',
+  'SEE_FUTURE', 'ALTER_FUTURE', 'SHUFFLE',
+  'FAVOR', 'KITTEN_TREASURY'
+];
+
 export function getDeckPresetByNameOrId(deckNameOrId?: string): DeckPreset {
   let customDecks: DeckPreset[] = [];
   if (typeof window !== 'undefined') {
@@ -47,47 +74,94 @@ export function getDeckPresetByNameOrId(deckNameOrId?: string): DeckPreset {
   );
 }
 
-/** Cards dealt to every player at the start of the match. */
-export const STARTING_HAND_SIZE = 5;
+function countOf(deck: DeckPreset, type: CardType): number {
+  const explicit = deck.cardCounts?.[type];
+  if (explicit !== undefined) return Math.max(0, explicit);
+  // A deck saved before a card existed simply inherits that card's default.
+  return CARD_TEMPLATES[type]?.countInStandardDeck ?? 0;
+}
 
-export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
+export function getDeckCustomCards(deck: DeckPreset): DeckCustomCardEntry[] {
+  return (deck.customCards || []).filter(c => c && c.count > 0);
+}
+
+/** Card totals for a deck, split by the roles they play during a match. */
+export function getDeckTotals(deck: DeckPreset): {
+  playable: number;
+  bombs: number;
+  custom: number;
+  total: number;
+} {
+  const playable = BUILDABLE_CARD_TYPES.reduce((sum, type) => sum + countOf(deck, type), 0);
+  const bombs = BOMB_CARD_TYPES.reduce((sum, type) => sum + countOf(deck, type), 0);
+  const custom = getDeckCustomCards(deck).reduce((sum, c) => sum + c.count, 0);
+
+  return { playable, bombs, custom, total: playable + bombs + custom };
+}
+
+export const DEFAULT_HAND_SIZE = 5;
+export const MIN_HAND_SIZE = 1;
+
+/**
+ * Ceiling for the starting hand: the deck's cards divided by the number of
+ * players, so the table is never dealt more than the deck holds. Bombs are
+ * excluded from the division because they are never dealt — counting them
+ * would promise a hand size the deal could not actually honour.
+ */
+export function getMaxHandSize(deck: DeckPreset, playerCount: number): number {
+  const { playable, custom } = getDeckTotals(deck);
+  const players = Math.max(1, playerCount);
+  return Math.max(MIN_HAND_SIZE, Math.floor((playable + custom) / players));
+}
+
+export function clampHandSize(deck: DeckPreset, playerCount: number, handSize: number): number {
+  const max = getMaxHandSize(deck, playerCount);
+  if (!Number.isFinite(handSize)) return Math.min(DEFAULT_HAND_SIZE, max);
+  return Math.min(max, Math.max(MIN_HAND_SIZE, Math.round(handSize)));
+}
+
+export function prepareInitialGame(
+  players: Player[],
+  deckNameOrId?: string,
+  handSize: number = DEFAULT_HAND_SIZE
+): {
   updatedPlayers: Player[];
   drawPile: Card[];
 } {
   const playerCount = players.length;
-  let actionPool: Card[] = [];
-
   const selectedPreset = getDeckPresetByNameOrId(deckNameOrId);
-  const cardCounts = selectedPreset.cardCounts || {};
 
-  const playableCardTypes: CardType[] = [
-    'TARGETED_ATTACK', 'PERSONAL_ATTACK', 'ATTACK',
-    'SKIP', 'SUPER_SKIP', 'REVERSE', 'DRAW_FROM_BOTTOM', 'SWAP_TOP_BOTTOM',
-    'SEE_FUTURE', 'ALTER_FUTURE', 'SHUFFLE',
-    'FAVOR', 'KITTEN_TREASURY'
-  ];
+  // Everything that can legitimately sit in a hand: standard cards plus the
+  // deck's own custom cards. Bombs are deliberately excluded — they only ever
+  // reach a player by being drawn.
+  let dealablePool: Card[] = [];
 
-  playableCardTypes.forEach(type => {
-    const template = CARD_TEMPLATES[type];
-    if (!template) return;
-    const count = cardCounts[type] !== undefined
-      ? cardCounts[type]!
-      : template.countInStandardDeck;
-
+  BUILDABLE_CARD_TYPES.forEach(type => {
+    const count = countOf(selectedPreset, type);
     for (let i = 0; i < count; i++) {
-      actionPool.push(createCard(type));
+      dealablePool.push(createCard(type));
     }
   });
 
-  actionPool = shuffleArray(actionPool);
+  getDeckCustomCards(selectedPreset).forEach(entry => {
+    for (let i = 0; i < entry.count; i++) {
+      dealablePool.push(createCustomCard(entry));
+    }
+  });
+
+  dealablePool = shuffleArray(dealablePool);
+
+  // Honour the host's choice, but never deal past what the deck can support.
+  const requested = clampHandSize(selectedPreset, playerCount, handSize);
+  const cardsPerPlayer = Math.max(0, Math.min(requested, Math.floor(dealablePool.length / Math.max(1, playerCount))));
 
   let poolIndex = 0;
   const updatedPlayers = players.map(player => {
     const hand: Card[] = [];
 
-    for (let c = 0; c < STARTING_HAND_SIZE; c++) {
-      if (poolIndex < actionPool.length) {
-        hand.push(actionPool[poolIndex]);
+    for (let c = 0; c < cardsPerPlayer; c++) {
+      if (poolIndex < dealablePool.length) {
+        hand.push(dealablePool[poolIndex]);
         poolIndex++;
       }
     }
@@ -102,23 +176,18 @@ export function prepareInitialGame(players: Player[], deckNameOrId?: string): {
     };
   });
 
-  const remainingActionCards = actionPool.slice(poolIndex);
-
-  // Bombs no longer knock anyone out, so the deck can afford plenty of them —
-  // each one is simply a drink handed to whoever is unlucky enough to draw it.
-  const bombCount = playerCount + 2;
-  const superBombCount = Math.max(1, Math.ceil(playerCount / 3));
+  const remainingCards = dealablePool.slice(poolIndex);
 
   const bombCards: Card[] = [];
-  for (let k = 0; k < bombCount; k++) {
-    bombCards.push(createCard('EXPLODING_KITTEN'));
-  }
-  for (let k = 0; k < superBombCount; k++) {
-    bombCards.push(createCard('SUPER_EXPLODING_KITTEN'));
-  }
+  BOMB_CARD_TYPES.forEach(type => {
+    const count = countOf(selectedPreset, type);
+    for (let i = 0; i < count; i++) {
+      bombCards.push(createCard(type));
+    }
+  });
 
   const finalDrawPile = shuffleArray([
-    ...remainingActionCards,
+    ...remainingCards,
     ...bombCards
   ]);
 

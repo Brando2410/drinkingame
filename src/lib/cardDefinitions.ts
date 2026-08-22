@@ -130,6 +130,7 @@ export const CARD_TEMPLATES: Record<CardType, CardTemplate> = {
 
   // --- BOMBS (BLACK / RED) ---
   // Drawn, never held: they cost a drink and go straight to the discard pile.
+  // How many end up in the deck is entirely up to the deck's own counts.
   EXPLODING_KITTEN: {
     type: 'EXPLODING_KITTEN',
     title: 'Bomb',
@@ -138,7 +139,7 @@ export const CARD_TEMPLATES: Record<CardType, CardTemplate> = {
     ruleText: 'DRAW IT AND DRINK 3 SIPS',
     category: 'special',
     colorScheme: 'black',
-    countInStandardDeck: 0,
+    countInStandardDeck: 6,
   },
   SUPER_EXPLODING_KITTEN: {
     type: 'SUPER_EXPLODING_KITTEN',
@@ -148,6 +149,20 @@ export const CARD_TEMPLATES: Record<CardType, CardTemplate> = {
     ruleText: 'DRAW IT AND SHOT YOUR ENTIRE GLASS',
     category: 'special',
     colorScheme: 'red',
+    countInStandardDeck: 2,
+  },
+
+  // --- PLAYER-AUTHORED CARDS ---
+  // A placeholder template only: each real custom card carries its own title
+  // and description, taken from the deck's snapshot of the player's library.
+  CUSTOM: {
+    type: 'CUSTOM',
+    title: 'Custom Card',
+    subtitle: 'HOUSE RULE',
+    description: 'A house rule written by the players. Read it out and do what it says.',
+    ruleText: 'PLAYER-WRITTEN HOUSE RULE',
+    category: 'custom',
+    colorScheme: 'custom',
     countInStandardDeck: 0,
   },
 
@@ -223,6 +238,8 @@ export const DEFAULT_DECK_PRESETS: DeckPreset[] = [
       SHUFFLE: 4,
       FAVOR: 4,
       KITTEN_TREASURY: 3,
+      EXPLODING_KITTEN: 6,
+      SUPER_EXPLODING_KITTEN: 2,
     }
   },
   {
@@ -243,6 +260,8 @@ export const DEFAULT_DECK_PRESETS: DeckPreset[] = [
       SHUFFLE: 3,
       FAVOR: 5,
       KITTEN_TREASURY: 4,
+      EXPLODING_KITTEN: 8,
+      SUPER_EXPLODING_KITTEN: 3,
     }
   },
   {
@@ -263,6 +282,8 @@ export const DEFAULT_DECK_PRESETS: DeckPreset[] = [
       SHUFFLE: 6,
       FAVOR: 4,
       KITTEN_TREASURY: 5,
+      EXPLODING_KITTEN: 8,
+      SUPER_EXPLODING_KITTEN: 4,
     }
   }
 ];

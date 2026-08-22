@@ -1,5 +1,12 @@
 import { GameState, Player, Card, CardType, GameLog } from '../types/game';
-import { prepareInitialGame, shuffleArray, createCard } from './deck';
+import {
+  prepareInitialGame,
+  shuffleArray,
+  createCard,
+  clampHandSize,
+  getDeckPresetByNameOrId,
+  DEFAULT_HAND_SIZE
+} from './deck';
 
 /** Sips owed by whoever draws a regular Bomb. A Super Bomb costs a full shot. */
 export const BOMB_SIPS = 3;
@@ -27,6 +34,7 @@ export function createInitialState(
       createLog(`Lobby created by ${hostPlayer.name}.`, 'system')
     ],
     selectedDeckName: deckName,
+    handSize: DEFAULT_HAND_SIZE,
     activeAction: null,
     bombDrawState: null,
     seeFutureCards: null,
@@ -58,16 +66,33 @@ export function createLog(
   };
 }
 
+/**
+ * Keep the starting hand within what the deck can supply. The ceiling moves
+ * whenever the roster or the selected deck changes, so re-apply it there.
+ */
+function reclampHandSize(state: GameState): GameState {
+  if (state.phase !== 'LOBBY') return state;
+  const deck = getDeckPresetByNameOrId(state.selectedDeckName);
+  const clamped = clampHandSize(deck, state.players.length, state.handSize ?? DEFAULT_HAND_SIZE);
+  if (clamped === state.handSize) return state;
+  return { ...state, handSize: clamped };
+}
+
+export function setSelectedDeck(state: GameState, deckName: string): GameState {
+  if (state.phase !== 'LOBBY') return state;
+  return reclampHandSize({ ...state, selectedDeckName: deckName });
+}
+
 export function addPlayerToLobby(state: GameState, newPlayer: Player): GameState {
   if (state.phase !== 'LOBBY') return state;
   if (state.players.some(p => p.id === newPlayer.id)) return state;
 
   const updatedPlayers = [...state.players, newPlayer];
-  return {
+  return reclampHandSize({
     ...state,
     players: updatedPlayers,
     logs: [createLog(`${newPlayer.name} joined the room.`, 'system'), ...state.logs]
-  };
+  });
 }
 
 export function removePlayerFromLobby(state: GameState, targetId: string): GameState {
@@ -76,11 +101,11 @@ export function removePlayerFromLobby(state: GameState, targetId: string): GameS
   if (!targetPlayer || targetPlayer.isHost) return state;
 
   const updatedPlayers = state.players.filter(p => p.id !== targetId);
-  return {
+  return reclampHandSize({
     ...state,
     players: updatedPlayers,
     logs: [createLog(`${targetPlayer.name} left the room.`, 'system'), ...state.logs]
-  };
+  });
 }
 
 export function addBotToLobby(state: GameState): GameState {
@@ -104,11 +129,11 @@ export function addBotToLobby(state: GameState): GameState {
     turnsLeft: 1
   };
 
-  return {
+  return reclampHandSize({
     ...state,
     players: [...state.players, botPlayer],
     logs: [createLog(`Bot ${botCount} added.`, 'system'), ...state.logs]
-  };
+  });
 }
 
 export function togglePlayerReady(state: GameState, playerId: string): GameState {
@@ -124,10 +149,27 @@ export function togglePlayerReady(state: GameState, playerId: string): GameState
   };
 }
 
+/**
+ * Host-only lobby setting: how many cards each player starts with. Clamped
+ * against the selected deck so the table can never be dealt more cards than
+ * the deck holds.
+ */
+export function setHandSize(state: GameState, handSize: number): GameState {
+  if (state.phase !== 'LOBBY') return state;
+  const deck = getDeckPresetByNameOrId(state.selectedDeckName);
+  const clamped = clampHandSize(deck, state.players.length, handSize);
+  if (clamped === state.handSize) return state;
+  return { ...state, handSize: clamped };
+}
+
 export function startGameEngine(state: GameState): GameState {
   if (state.players.length < 2) return state;
 
-  const { updatedPlayers, drawPile } = prepareInitialGame(state.players, state.selectedDeckName);
+  const { updatedPlayers, drawPile } = prepareInitialGame(
+    state.players,
+    state.selectedDeckName,
+    state.handSize ?? DEFAULT_HAND_SIZE
+  );
 
   return {
     ...state,
@@ -632,6 +674,19 @@ export function resolveCardEffect(
         players: state.players.map(p => p.id === playerId ? { ...p, turnsLeft: 0 } : p)
       };
       return advanceTurn(stateWithNuke);
+    }
+
+    // --- PLAYER-AUTHORED CARDS ---
+    // No engine effect by design: the rule is written by the players, so it is
+    // announced to the table and enforced by the table. The turn continues.
+    case 'CUSTOM': {
+      return {
+        ...state,
+        logs: [
+          createLog(`${player.name} played "${card.title}": ${card.description}`, 'drink'),
+          ...state.logs
+        ]
+      };
     }
 
     case 'TRUCE': {

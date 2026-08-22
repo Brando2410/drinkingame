@@ -6,7 +6,9 @@ import {
   addPlayerToLobby, 
   removePlayerFromLobby,
   addBotToLobby,
-  togglePlayerReady, 
+  togglePlayerReady,
+  setSelectedDeck,
+  setHandSize,
   startGameEngine,
   handlePlayCard,
   handleDrawCard,
@@ -212,6 +214,9 @@ export function App() {
         case 'TOGGLE_READY':
           applyHostAction(state => togglePlayerReady(state, msg.playerId));
           break;
+        case 'SET_HAND_SIZE':
+          applyHostAction(state => setHandSize(state, msg.handSize));
+          break;
         case 'UPDATE_PROFILE':
           applyHostAction(state => ({
             ...state,
@@ -303,7 +308,12 @@ export function App() {
 
   const handleSelectDeckNameInLobby = (deckName: string) => {
     if (!gameState || !localPlayer.isHost) return;
-    applyHostAction(state => ({ ...state, selectedDeckName: deckName }));
+    applyHostAction(state => setSelectedDeck(state, deckName));
+  };
+
+  const handleSetHandSize = (handSize: number) => {
+    if (!gameState || !localPlayer.isHost) return;
+    applyHostAction(state => setHandSize(state, handSize));
   };
 
   const handleJoinRoomById = (roomId: string) => {
@@ -671,6 +681,8 @@ export function App() {
             onRemovePlayer={handleRemovePlayer}
             onLeaveLobby={handleLeaveLobbyExplicit}
             onSelectDeckName={handleSelectDeckNameInLobby}
+            handSize={gameState.handSize}
+            onSetHandSize={handleSetHandSize}
             partyModeDrinking={gameState.partyModeDrinking}
           />
         </Suspense>

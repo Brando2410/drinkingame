@@ -22,11 +22,15 @@ export type CardType =
   // Treasury Pool Unique Cards
   | 'KAMPAI'
   | 'NUKE_TOWN'
-  | 'TRUCE';
+  | 'TRUCE'
+  // Player-authored house rule cards. Every instance carries its own title and
+  // description, so the type alone never identifies a specific custom card —
+  // `customCardId` does.
+  | 'CUSTOM';
 
-export type CardCategory = 'attack' | 'defense' | 'utility' | 'special';
+export type CardCategory = 'attack' | 'defense' | 'utility' | 'special' | 'custom';
 
-export type CardColorScheme = 'yellow' | 'blue' | 'purple' | 'green' | 'black' | 'red' | 'amber';
+export type CardColorScheme = 'yellow' | 'blue' | 'purple' | 'green' | 'black' | 'red' | 'amber' | 'custom';
 
 export interface Card {
   id: string;
@@ -44,6 +48,20 @@ export interface Card {
   targetPlayerName?: string;
   targetAvatarColor?: string;
   customLogText?: string;
+  /** Set on CUSTOM cards: which entry of the player's custom card library this is. */
+  customCardId?: string;
+}
+
+/** A house rule card written by the player, stored in their local library. */
+export interface CustomCardDefinition {
+  id: string;
+  title: string;
+  description: string;
+}
+
+/** A custom card as included in a deck: its definition plus how many copies. */
+export interface DeckCustomCardEntry extends CustomCardDefinition {
+  count: number;
 }
 
 export interface DeckPreset {
@@ -52,6 +70,12 @@ export interface DeckPreset {
   description: string;
   isCustom?: boolean;
   cardCounts: Partial<Record<CardType, number>>;
+  /**
+   * Snapshot of the custom cards this deck includes. Denormalised on purpose:
+   * a deck keeps working after its source cards are edited or deleted from
+   * the library.
+   */
+  customCards?: DeckCustomCardEntry[];
 }
 
 export interface Player {
@@ -112,6 +136,8 @@ export interface GameState {
   discardPile: Card[];
   logs: GameLog[];
   selectedDeckName: string;
+  /** Cards dealt to each player at the start, chosen by the host in the lobby. */
+  handSize: number;
   activeAction: {
     type: CardType;
     playedBy: string;
