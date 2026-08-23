@@ -420,7 +420,12 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                     card={group.card}
                     lang={lang}
                     countBadge={group.count}
-                    disabled={!isCurrentTurn || disabled}
+                    // Only dim a hand card for a structural reason (you're
+                    // dead, or the phase blocks interaction entirely) — not
+                    // merely because it's someone else's turn, which is most
+                    // of the match and shouldn't make your own hand look
+                    // greyed-out and unavailable the whole time.
+                    disabled={disabled}
                     size="handMd"
                   />
                 </motion.div>

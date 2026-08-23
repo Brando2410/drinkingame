@@ -316,6 +316,19 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         unreadLogsCount={gameState.logs.length}
       />
 
+      {/* Whose Turn Banner — top-center, large, replaces the small pill that
+          used to sit above the draw pile so it reads at a glance. */}
+      {currentTurnPlayer?.isAlive && (
+        <div className="w-full flex justify-center pt-1 px-14 z-30 shrink-0">
+          <span className={`max-w-full truncate px-5 py-2 rounded-full font-heading font-black uppercase tracking-wide text-lg sm:text-xl shadow-lg text-center ${
+            isCurrentTurn ? 'bg-amber-400 text-slate-950 shadow-amber-400/50' : 'bg-cyan-400 text-slate-950 shadow-cyan-400/40'
+          }`}>
+            {isCurrentTurn ? (lang === 'ITA' ? 'Il tuo turno' : 'Your turn') : currentTurnPlayer.name}
+            {currentTurnPlayer.turnsLeft > 1 ? ` ×${currentTurnPlayer.turnsLeft}` : ''}
+          </span>
+        </div>
+      )}
+
       {/* Active Truce Banner */}
       {gameState.truceState?.active && (
         <div className="w-full bg-gradient-to-r from-blue-950 via-cyan-950 to-blue-950 border-y border-cyan-400/60 py-1.5 px-4 text-center flex items-center justify-center gap-2 shadow-lg z-30 animate-pulse">
@@ -348,15 +361,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
         {/* Draw Pile (Right Side - Draw Button centered inside the Deck) */}
         <div className="flex flex-col items-center gap-2">
-          {/* Turn Indicator (moved here from each player avatar) */}
-          {currentTurnPlayer?.isAlive && (
-            <span className={`px-2.5 py-0.5 text-[9px] font-mono font-black uppercase tracking-tight rounded-full flex items-center justify-center shadow-md ${
-              isCurrentTurn ? 'bg-amber-400 text-slate-950 shadow-amber-400/50' : 'bg-cyan-400 text-slate-950'
-            }`}>
-              {isCurrentTurn ? (lang === 'ITA' ? 'Il tuo turno' : 'Your turn') : currentTurnPlayer.name}
-              {currentTurnPlayer.turnsLeft > 1 ? ` ×${currentTurnPlayer.turnsLeft}` : ''}
-            </span>
-          )}
           <div className={`relative rounded-2xl transition-all ${
             isCurrentTurn && localPlayer.isAlive 
               ? 'p-[1.5px] overflow-hidden shadow-xl shadow-emerald-500/30' 
