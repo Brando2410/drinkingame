@@ -438,6 +438,7 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                     // of the match and shouldn't make your own hand look
                     // greyed-out and unavailable the whole time.
                     disabled={disabled}
+                    isFaded={disabled}
                     size="handMd"
                   />
                 </motion.div>

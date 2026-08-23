@@ -94,6 +94,15 @@ interface CardComponentProps {
   isSelected?: boolean;
   isFaceDown?: boolean;
   disabled?: boolean;
+  /**
+   * Visually washes the card out. Separate from `disabled` on purpose:
+   * `disabled` alone means "not interactive right now" (the discard pile's
+   * face-up card, a See-The-Future preview, ...) and should still read at
+   * full strength since there was never anything to click. Only pass this
+   * when the card itself is meant to look unavailable, e.g. a dead player's
+   * hand.
+   */
+  isFaded?: boolean;
   size?: CardSize;
   countBadge?: number;
   drawPileCount?: number;
@@ -107,6 +116,7 @@ export const CardComponent: React.FC<CardComponentProps> = ({
   isSelected,
   isFaceDown,
   disabled,
+  isFaded,
   size = 'md',
   countBadge,
   drawPileCount,
@@ -164,8 +174,8 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       }}
       className={`relative border-[2.5px] flex flex-col shadow-xl transition-transform duration-150 overflow-hidden select-none ${
         isSelected ? 'ring-4 ring-brand-500 -translate-y-2.5 z-30 shadow-brand-500/40' : ''
-      } ${
-        disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+      } ${isFaded ? 'opacity-60' : ''} ${
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       } ${spec.box}`}
     >
       {/* Stack quantity counter (e.g. x2) — fully inside the border so the
