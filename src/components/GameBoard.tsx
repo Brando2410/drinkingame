@@ -84,7 +84,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const prevFavorCardKeyRef = useRef<string | null>(null);
 
   // Explosion Video Modal State
-  const [showExplosionVideo, setShowExplosionVideo] = useState<{ playerName: string; isSuper: boolean } | null>(null);
+  const [showExplosionVideo, setShowExplosionVideo] = useState<{ playerName: string; isSuper: boolean; isLocalPlayer: boolean } | null>(null);
   const prevBombEventIdRef = useRef<string | null>(gameState.bombDrawState?.eventId || null);
 
   // Play the explosion cutscene on every Bomb draw, for everyone at the table.
@@ -95,9 +95,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     if (bomb.eventId === prevBombEventIdRef.current) return;
 
     prevBombEventIdRef.current = bomb.eventId;
-    setShowExplosionVideo({ playerName: bomb.playerName, isSuper: bomb.isSuper });
+    const isLocalPlayer = bomb.playerId === localPlayerId;
+    setShowExplosionVideo({ playerName: bomb.playerName, isSuper: bomb.isSuper, isLocalPlayer });
 
-    if (bomb.playerId === localPlayerId) {
+    if (isLocalPlayer) {
       triggerVibration(VIBRATION_PATTERNS.EXPLODING_KITTEN);
     }
   }, [gameState.bombDrawState, localPlayerId]);
@@ -572,6 +573,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         <ExplosionVideoModal
           playerName={showExplosionVideo.playerName}
           isSuper={showExplosionVideo.isSuper}
+          isLocalPlayer={showExplosionVideo.isLocalPlayer}
           lang={lang}
           onClose={() => setShowExplosionVideo(null)}
         />

@@ -8,6 +8,8 @@ interface ExplosionVideoModalProps {
   playerName: string;
   /** Super Bomb: the whole glass goes down instead of 3 sips. */
   isSuper?: boolean;
+  /** Whether this device's own player is the one who has to drink. */
+  isLocalPlayer?: boolean;
   onClose: () => void;
   lang?: Language;
 }
@@ -15,6 +17,7 @@ interface ExplosionVideoModalProps {
 export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
   playerName,
   isSuper = false,
+  isLocalPlayer = false,
   onClose,
   lang = 'EN'
 }) => {
@@ -29,7 +32,12 @@ export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
     }
   }, []);
 
-  const penaltyText = isSuper ? t.bombDrinkShot : t.bombDrinkSips;
+  // Second person for your own draw ('you must drink') reads much better
+  // mid-party than seeing your own name printed back at you.
+  const displayName = isLocalPlayer ? t.youLabel : playerName;
+  const penaltyText = isLocalPlayer
+    ? (isSuper ? t.bombDrinkShotSelf : t.bombDrinkSipsSelf)
+    : (isSuper ? t.bombDrinkShot : t.bombDrinkSips);
 
   return (
     <motion.div
@@ -61,14 +69,14 @@ export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
             video itself so it never lands on an unreadable letterbox bar. */}
         <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-3 pointer-events-none">
           <div
-            className="max-w-full rounded-2xl border-[3px] px-5 py-2.5 text-center shadow-2xl"
+            className="min-w-0 max-w-full rounded-2xl border-[3px] px-5 py-2.5 text-center shadow-2xl"
             style={{ background: 'var(--card-stock)', borderColor: 'var(--card-ink)' }}
           >
             <span
               className="block font-heading font-black uppercase leading-tight tracking-tight break-words"
               style={{ color: '#000', fontSize: 'clamp(20px, 6vw, 40px)' }}
             >
-              {playerName}
+              {displayName}
             </span>
             <span
               className="block font-heading font-bold uppercase leading-tight tracking-tight break-words"
@@ -80,17 +88,7 @@ export const ExplosionVideoModal: React.FC<ExplosionVideoModalProps> = ({
         </div>
       </div>
 
-      {/* Bottom Floating Skip / Continue Button */}
-      <div className="absolute left-1/2 -translate-x-1/2 z-30 w-full max-w-xs px-4" style={{ bottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))' }}>
-        <button
-          onClick={onClose}
-          className="w-full py-3.5 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 hover:from-rose-500 hover:to-red-500 text-white font-heading font-black text-xs uppercase tracking-widest rounded-full shadow-2xl border border-rose-400/40 backdrop-blur-sm touch-btn cursor-pointer flex items-center justify-center gap-2"
-        >
-          <span>{lang === 'ITA' ? 'Continua 💥' : 'Continue 💥'}</span>
-        </button>
-      </div>
-
-      {/* Top Right Quick Close Button */}
+      {/* Top Right Quick Close Button — the only way to skip the clip now */}
       <button
         onClick={onClose}
         className="absolute z-30 w-10 h-10 rounded-full bg-black/60 border border-slate-700/80 backdrop-blur-md text-slate-300 hover:text-white flex items-center justify-center shadow-lg cursor-pointer touch-btn"
