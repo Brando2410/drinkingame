@@ -17,6 +17,11 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
   discardPile,
   onClose
 }) => {
+  // Draws only ever push a bookkeeping marker onto the pile so the bubble
+  // feed can announce them (see handleDrawCard) — nobody actually played a
+  // card, so this history of *played* cards must not include them.
+  const playedCards = discardPile.filter(c => c.customLogText !== 'draw');
+
   return (
     <div className="overlay-fixed overlay-modal z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <motion.div
@@ -37,7 +42,7 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
                 {lang === 'ITA' ? 'Carte Scartate' : 'Discard History'}
               </h3>
               <span className="text-xs font-mono font-bold text-slate-400">
-                {discardPile.length} {lang === 'ITA' ? 'carte giocate' : 'cards played'}
+                {playedCards.length} {lang === 'ITA' ? 'carte giocate' : 'cards played'}
               </span>
             </div>
           </div>
@@ -52,7 +57,7 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
 
         {/* Horizontal Single-Row Played Cards Scrollable Carousel */}
         <div className="w-full overflow-x-auto overflow-y-hidden py-6 px-2 my-2 no-scrollbar">
-          {discardPile.length === 0 ? (
+          {playedCards.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500 text-center w-full">
               <Layers size={36} className="opacity-40" />
               <p className="text-xs font-bold uppercase tracking-wider">
@@ -61,7 +66,7 @@ export const DiscardPileModal: React.FC<DiscardPileModalProps> = ({
             </div>
           ) : (
             <div className="flex flex-row items-center gap-4 min-w-max px-2">
-              {discardPile.map((card, index) => {
+              {playedCards.map((card, index) => {
                 const playerName = card.playedByPlayerName || 'Player';
 
                 return (

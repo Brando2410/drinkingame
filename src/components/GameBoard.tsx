@@ -160,6 +160,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
     prevTopDiscardIdRef.current = topDiscard.id;
 
+    // A draw only ever pushes a bookkeeping marker onto the discard pile so
+    // the bubble feed can announce it (see handleDrawCard) — nobody actually
+    // played a card, so it must never trigger the 'card played' sound or fly
+    // across the screen as if it had been.
+    if (topDiscard.customLogText === 'draw') return;
+
     const playedByOther = topDiscard.playedByPlayerName && topDiscard.playedByPlayerName !== gameState.players.find(p => p.id === localPlayerId)?.name;
 
     if (topDiscard.type === 'SHUFFLE') {
@@ -194,7 +200,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const isCurrentTurn = gameState.currentTurnPlayerId === localPlayerId;
   const currentTurnPlayer = gameState.players.find(p => p.id === gameState.currentTurnPlayerId);
 
-  const topDiscardCard = gameState.discardPile[0];
+  // A draw only ever inserts a bookkeeping marker into the discard
+  // pile (so the bubble feed can announce it) — it is not a card anyone
+  // actually played, so it must never surface as the pile's face-up card.
+  const topDiscardCard = gameState.discardPile.find(c => c.customLogText !== 'draw');
   const isDeckEmpty = gameState.drawPile.length === 0;
 
   // Single source of truth for "can this card do anything right now?", shared
