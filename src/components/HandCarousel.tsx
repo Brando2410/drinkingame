@@ -299,6 +299,18 @@ export const HandCarousel: React.FC<HandCarouselProps> = ({
                     {card.customLogText === 'super_bomb' ? t.bombDrinkShot : t.bombDrinkSips}
                   </span>
                 </>
+              ) : card.customLogText === 'kampai_discard' ? (
+                <>
+                  <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>
+                    {card.playedByPlayerName || 'Player'}
+                  </span>
+                  <span className="text-slate-400 text-[10px] mx-0.5">
+                    {t.kampaiDiscardVerb}
+                  </span>
+                  <span className="text-white font-black">
+                    {getCardTranslation(card.type, lang)?.title || card.title}
+                  </span>
+                </>
               ) : card.type === 'FAVOR' && card.targetPlayerName ? (
                 <>
                   <span className={playerTextColorMap[card.playedByAvatarColor || 'rose'] || 'text-rose-400 font-extrabold'}>

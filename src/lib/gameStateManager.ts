@@ -369,6 +369,7 @@ export function resolveCardEffect(
       if (!targetPlayer) return state;
 
       const isSelfTarget = playerId === targetId;
+      const FORCED_TURNS = 3;
 
       return {
         ...state,
@@ -378,16 +379,22 @@ export function resolveCardEffect(
             return { ...p, turnsLeft: 0 };
           }
           if (p.id === targetId) {
+            // Self-target: the player is already mid-turn, so their real
+            // remaining turnsLeft rolls into the new total. Otherwise the
+            // target isn't currently active — their turnsLeft is just the
+            // unused idle baseline (always 1) and must be replaced outright,
+            // never added to, or they'd end up doing one turn more than the
+            // card says (1 leftover baseline + N forced = N+1, not N).
             return {
               ...p,
-              turnsLeft: (isSelfTarget ? Math.max(0, p.turnsLeft - 1) : p.turnsLeft) + 2,
+              turnsLeft: (isSelfTarget ? Math.max(0, p.turnsLeft - 1) : 0) + FORCED_TURNS,
               drinksTaken: p.drinksTaken + 1
             };
           }
           return p;
         }),
         logs: [
-          createLog(`${player.name} launched Targeted Attack on ${targetPlayer.name} (2 turns + 1 Drink)!`, 'drink'),
+          createLog(`${player.name} launched Targeted Attack on ${targetPlayer.name} (${FORCED_TURNS} turns + 1 Drink)!`, 'drink'),
           ...state.logs
         ]
       };
@@ -399,13 +406,13 @@ export function resolveCardEffect(
         players: state.players.map(p => {
           if (p.id === playerId) return {
             ...p,
-            turnsLeft: p.turnsLeft + 3,
+            turnsLeft: p.turnsLeft + 4,
             drinksTaken: p.drinksTaken + 1
           };
           return p;
         }),
         logs: [
-          createLog(`${player.name} played Personal Attack (+3 turns to self & 1 Drink)!`, 'drink'),
+          createLog(`${player.name} played Personal Attack (+4 turns to self & 1 Drink)!`, 'drink'),
           ...state.logs
         ]
       };
@@ -414,7 +421,13 @@ export function resolveCardEffect(
     case 'ATTACK': {
       const nextPlayerId = getNextAlivePlayerId(state, playerId);
       const nextPlayer = state.players.find(p => p.id === nextPlayerId);
-      const addedTurns = (player.turnsLeft > 1 ? player.turnsLeft : 0) + 2;
+      const FORCED_TURNS = 3;
+      // Carry forward any turns the attacker still owed themselves (e.g. they
+      // were mid chain-attack) — but the next player isn't currently active,
+      // so their own turnsLeft is just the unused idle baseline and must be
+      // replaced outright, never added to (see TARGETED_ATTACK above).
+      const carriedOverTurns = player.turnsLeft > 1 ? player.turnsLeft : 0;
+      const forcedTurns = carriedOverTurns + FORCED_TURNS;
 
       return {
         ...state,
@@ -423,13 +436,13 @@ export function resolveCardEffect(
           if (p.id === playerId) return { ...p, turnsLeft: 0 };
           if (p.id === nextPlayerId) return {
             ...p,
-            turnsLeft: p.turnsLeft + addedTurns,
+            turnsLeft: forcedTurns,
             drinksTaken: p.drinksTaken + 1
           };
           return p;
         }),
         logs: [
-          createLog(`${player.name} attacked ${nextPlayer?.name} (${addedTurns} turns + 1 Drink forced)!`, 'drink'),
+          createLog(`${player.name} attacked ${nextPlayer?.name} (${forcedTurns} turns + 1 Drink forced)!`, 'drink'),
           ...state.logs
         ]
       };
@@ -652,13 +665,48 @@ export function resolveCardEffect(
     }
 
     case 'KAMPAI': {
-      const updatedPlayers = state.players.map(p =>
-        p.isAlive ? { ...p, drinksTaken: p.drinksTaken + 1 } : p
-      );
-      const msg = `${player.name} played KAMPAI! Every player still in the game takes 1 sip!`;
+      // Everyone still in the game throws away a random card from their hand
+      // (nothing happens if a hand is already empty), and everyone but the
+      // player who called for the toast drinks a sip.
+      const discardedCards: Card[] = [];
+
+      const updatedPlayers = state.players.map(p => {
+        if (!p.isAlive) return p;
+
+        let hand = p.hand;
+        if (hand.length > 0) {
+          const idx = Math.floor(Math.random() * hand.length);
+          const discarded = {
+            ...hand[idx],
+            playedByPlayerName: p.name,
+            playedByAvatarColor: p.avatarColor,
+            customLogText: 'kampai_discard'
+          };
+          discardedCards.push(discarded);
+          hand = hand.filter(c => c.id !== hand[idx].id);
+        }
+
+        const isCaller = p.id === playerId;
+        return {
+          ...p,
+          hand,
+          drinksTaken: isCaller ? p.drinksTaken : p.drinksTaken + 1
+        };
+      });
+
+      // The just-played KAMPAI card is already sitting on top of the discard
+      // pile (handlePlayCard put it there); slot the involuntary discards in
+      // right behind it so KAMPAI stays the visible "last played" card.
+      const [topCard, ...restOfPile] = state.discardPile;
+      const updatedDiscardPile = topCard
+        ? [topCard, ...discardedCards, ...restOfPile]
+        : [...discardedCards, ...restOfPile];
+
+      const msg = `${player.name} played KAMPAI! Everyone discards a card, and everyone but ${player.name} drinks 1 sip!`;
       return {
         ...state,
         players: updatedPlayers,
+        discardPile: updatedDiscardPile,
         logs: [createLog(msg, 'drink'), ...state.logs]
       };
     }

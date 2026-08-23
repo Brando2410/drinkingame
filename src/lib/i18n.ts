@@ -58,6 +58,7 @@ export const translations = {
     noCustomCards: 'No custom cards yet. Create one to add it to your decks.',
     deleteCard: 'Delete card',
     editDeck: 'Edit',
+    resetToDefault: 'Reset to default',
     manageCustomCards: 'Custom',
     cardsInDeck: 'cards in deck',
     removePlayer: 'Kick Player',
@@ -83,6 +84,7 @@ export const translations = {
     youLabel: 'You',
     bombDrinkSipsSelf: 'you must drink 3 sips!',
     bombDrinkShotSelf: 'you must shot the whole glass!',
+    kampaiDiscardVerb: 'discards',
     seeFuture: 'See The Future',
     seeFutureDesc: 'Top 3 cards in the deck:',
     favor: 'Favor Request',
@@ -165,6 +167,7 @@ export const translations = {
     noCustomCards: 'Nessuna carta custom. Creane una per aggiungerla ai tuoi mazzi.',
     deleteCard: 'Elimina carta',
     editDeck: 'Modifica',
+    resetToDefault: 'Ripristina originale',
     manageCustomCards: 'Custom',
     cardsInDeck: 'carte nel mazzo',
     removePlayer: 'Rimuovi Giocatore',
@@ -190,6 +193,7 @@ export const translations = {
     youLabel: 'Tu',
     bombDrinkSipsSelf: 'devi bere 3 sorsi!',
     bombDrinkShotSelf: 'devi shottare tutto il bicchiere!',
+    kampaiDiscardVerb: 'scarta',
     seeFuture: 'Vedi il Futuro',
     seeFutureDesc: 'Prime 3 carte nel mazzo:',
     favor: 'Richiesta Favore',
@@ -219,9 +223,9 @@ export const translations = {
 
 export const cardTranslations: Record<Language, Partial<Record<string, { title: string; description: string; ruleText: string }>>> = {
   EN: {
-    TARGETED_ATTACK: { title: 'Targeted Attack', description: 'Force any player to take 2 turns and skip your turn.', ruleText: 'TARGET PLAYER TAKES 2 TURNS & YOU SKIP YOUR TURN' },
-    PERSONAL_ATTACK: { title: 'Personal Attack', description: 'Take 3 extra turns after this one.', ruleText: 'TAKE 3 EXTRA TURNS AFTER THIS ONE' },
-    ATTACK: { title: 'Attack', description: 'Skip your turn and force next player to take 2 turns.', ruleText: 'SKIP YOUR TURN & NEXT PLAYER TAKES 2 TURNS' },
+    TARGETED_ATTACK: { title: 'Targeted Attack', description: 'Force any player to take 3 turns and skip your turn.', ruleText: 'TARGET PLAYER TAKES 3 TURNS & YOU SKIP YOUR TURN' },
+    PERSONAL_ATTACK: { title: 'Personal Attack', description: 'Take 4 extra turns after this one.', ruleText: 'TAKE 4 EXTRA TURNS AFTER THIS ONE' },
+    ATTACK: { title: 'Attack', description: 'Skip your turn and force next player to take 3 turns.', ruleText: 'SKIP YOUR TURN & NEXT PLAYER TAKES 3 TURNS' },
     SKIP: { title: 'Skip', description: 'End 1 of your turns without drawing a card.', ruleText: 'SKIP 1 TURN WITHOUT DRAWING' },
     SUPER_SKIP: { title: 'Super Skip', description: 'Skip all remaining turns without drawing.', ruleText: 'SKIP ALL REMAINING TURNS' },
     REVERSE: { title: 'Reverse', description: 'Skip your turn and reverse play direction.', ruleText: 'SKIP TURN & REVERSE PLAY DIRECTION' },
@@ -234,14 +238,14 @@ export const cardTranslations: Record<Language, Partial<Record<string, { title: 
     SUPER_EXPLODING_KITTEN: { title: 'Super Bomb', description: 'Whoever draws it downs the whole glass. Shot!', ruleText: 'DRAW IT AND SHOT YOUR ENTIRE GLASS' },
     FAVOR: { title: 'Favor', description: 'Force a player to give you 1 card of their choice.', ruleText: 'TARGET PLAYER GIVES YOU 1 CARD OF THEIR CHOICE' },
     KITTEN_TREASURY: { title: 'Kitten Treasury', description: 'Pick at random a card from a special pool of unique and normal cards!', ruleText: 'DRAW A RANDOM CARD FROM SPECIAL TREASURY POOL' },
-    KAMPAI: { title: 'Kampai!', description: 'Every player still in the game takes 1 sip. You included!', ruleText: 'ALL PLAYERS DRINK 1 SIP' },
+    KAMPAI: { title: 'Kampai!', description: 'Everyone discards a card and drinks 1 sip — except you.', ruleText: 'ALL DISCARD 1 CARD; EVERYONE BUT YOU DRINKS 1 SIP' },
     NUKE_TOWN: { title: 'Nuke Town', description: 'Move all Bombs to the top of the draw pile and skip your turn.', ruleText: 'MOVE ALL BOMBS TO TOP OF DECK & SKIP TURN' },
     TRUCE: { title: 'Truce', description: 'Players cannot play Attack cards until your next turn.', ruleText: 'DISABLE ALL ATTACK CARDS UNTIL YOUR NEXT TURN' }
   },
   ITA: {
-    TARGETED_ATTACK: { title: 'Attacco Mirato', description: 'Costringi un giocatore a fare 2 turni e salta il tuo.', ruleText: 'IL GIOCATORE FA 2 TURNI E TU SALTI IL TUO' },
-    PERSONAL_ATTACK: { title: 'Attacco Personale', description: 'Fai 3 turni extra dopo questo.', ruleText: 'FAI 3 TURNI EXTRA DOPO QUESTO' },
-    ATTACK: { title: 'Attacco', description: 'Salta il tuo turno e forza il prossimo giocatore a fare 2 turni.', ruleText: 'SALTA IL TUO TURNO E IL PROSSIMO FA 2 TURNI' },
+    TARGETED_ATTACK: { title: 'Attacco Mirato', description: 'Costringi un giocatore a fare 3 turni e salta il tuo.', ruleText: 'IL GIOCATORE FA 3 TURNI E TU SALTI IL TUO' },
+    PERSONAL_ATTACK: { title: 'Attacco Personale', description: 'Fai 4 turni extra dopo questo.', ruleText: 'FAI 4 TURNI EXTRA DOPO QUESTO' },
+    ATTACK: { title: 'Attacco', description: 'Salta il tuo turno e forza il prossimo giocatore a fare 3 turni.', ruleText: 'SALTA IL TUO TURNO E IL PROSSIMO FA 3 TURNI' },
     SKIP: { title: 'Salta', description: 'Termina 1 dei tuoi turni senza pescare una carta.', ruleText: 'SALTA 1 TURNO SENZA PESCARE' },
     SUPER_SKIP: { title: 'Super Salta', description: 'Salta tutti i turni rimanenti senza pescare.', ruleText: 'SALTA TUTTI I TURNI RIMANENTI' },
     REVERSE: { title: 'Inverti', description: 'Salta il tuo turno ed inverti la direzione di gioco.', ruleText: 'SALTA TURNO E INVERTI DIREZIONE' },
@@ -254,7 +258,7 @@ export const cardTranslations: Record<Language, Partial<Record<string, { title: 
     SUPER_EXPLODING_KITTEN: { title: 'Super Bomba', description: 'Chi la pesca shotta: beve tutto il bicchiere!', ruleText: 'PESCALA E SHOTTA TUTTO IL BICCHIERE' },
     FAVOR: { title: 'Favore', description: 'Costringi un giocatore a darti 1 carta a sua scelta.', ruleText: 'UN GIOCATORE TI DÀ 1 CARTA A SUA SCELTA' },
     KITTEN_TREASURY: { title: 'Tesoro Kitten', description: 'Pesca a caso una carta dallo speciale pool del tesoro!', ruleText: 'PESCA UNA CARTA DAL POOL SPECIALE TESORO' },
-    KAMPAI: { title: 'Kampai!', description: 'Ogni giocatore ancora in gioco beve 1 sorso. Tu incluso!', ruleText: 'TUTTI I GIOCATORI BEVONO 1 SORSO' },
+    KAMPAI: { title: 'Kampai!', description: 'Tutti scartano una carta e bevono 1 sorso, tranne te.', ruleText: 'TUTTI SCARTANO 1 CARTA; TUTTI TRANNE TE BEVONO 1 SORSO' },
     NUKE_TOWN: { title: 'Nuke Town', description: 'Sposta tutte le Bombe in cima al mazzo e salta il turno.', ruleText: 'SPOSTA TUTTE LE BOMBE IN CIMA E SALTA IL TURNO' },
     TRUCE: { title: 'Tregua', description: 'I giocatori non possono giocare carte Attacco fino al tuo prossimo turno.', ruleText: 'DISABILITA CARTE ATTACCO FINO AL TUO PROSSIMO TURNO' }
   }

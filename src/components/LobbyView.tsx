@@ -1,8 +1,7 @@
 import React from 'react';
 import { Player, DeckPreset } from '../types/game';
 import { Language, translations } from '../lib/i18n';
-import { DEFAULT_DECK_PRESETS } from '../lib/cardDefinitions';
-import { getDeckTotals, getMaxHandSize, MIN_HAND_SIZE } from '../lib/deck';
+import { getDeckTotals, getMaxHandSize, MIN_HAND_SIZE, getEffectiveDeckPresets } from '../lib/deck';
 import { Users, Bot, UserX, Crown, LogOut, Layers, ChevronDown, Hand, Minus, Plus } from 'lucide-react';
 import { AvatarFrame } from './AvatarFrame';
 
@@ -56,17 +55,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 }) => {
   const t = translations[lang];
 
-  // Load custom decks from localStorage
-  const [customDecks] = React.useState<DeckPreset[]>(() => {
-    try {
-      const saved = localStorage.getItem('bk_custom_decks');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const allDecks = [...DEFAULT_DECK_PRESETS, ...customDecks];
+  // Built-in decks with any saved edits applied, plus the player's own decks —
+  // same merged view CollectionModal and match start both read.
+  const [allDecks] = React.useState<DeckPreset[]>(() => getEffectiveDeckPresets());
   const currentDeck = allDecks.find(d => d.name === deckName) || allDecks[0];
 
   const deckTotals = getDeckTotals(currentDeck);
@@ -114,7 +105,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               >
                 {allDecks.map(deck => (
                   <option key={deck.id} value={deck.id} className="bg-dark-900 text-slate-100 py-1">
-                    {deck.name} {deck.isCustom ? `(${lang === 'ITA' ? 'Personalizzato' : 'Custom'})` : ''}
+                    {deck.name} {deck.isCustom
+                      ? `(${lang === 'ITA' ? 'Personalizzato' : 'Custom'})`
+                      : deck.isModifiedDefault ? `(${lang === 'ITA' ? 'Modificato' : 'Modified'})` : ''}
                   </option>
                 ))}
               </select>

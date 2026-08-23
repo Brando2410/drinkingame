@@ -51,26 +51,79 @@ export const BUILDABLE_CARD_TYPES: CardType[] = [
   'FAVOR', 'KITTEN_TREASURY'
 ];
 
-export function getDeckPresetByNameOrId(deckNameOrId?: string): DeckPreset {
-  let customDecks: DeckPreset[] = [];
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('bk_custom_decks');
-      if (saved) {
-        customDecks = JSON.parse(saved);
-      }
-    } catch {
-      customDecks = [];
-    }
+const CUSTOM_DECKS_KEY = 'bk_custom_decks';
+const DECK_OVERRIDES_KEY = 'bk_deck_overrides';
+
+/** Decks the player built from scratch — fully theirs, own id, own lifecycle. */
+export function loadCustomDeckList(): DeckPreset[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const saved = localStorage.getItem(CUSTOM_DECKS_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
   }
+}
 
-  const allDecks = [...DEFAULT_DECK_PRESETS, ...customDecks];
+export function saveCustomDeckList(decks: DeckPreset[]): void {
+  try {
+    localStorage.setItem(CUSTOM_DECKS_KEY, JSON.stringify(decks));
+  } catch (e) {
+    console.error('Failed to save custom decks', e);
+  }
+}
 
-  if (!deckNameOrId) return DEFAULT_DECK_PRESETS[0];
+/**
+ * Edits to a *built-in* deck (Standard/Party/Chaos). Stored separately from
+ * custom decks, keyed by the built-in deck's own id, so editing "Standard
+ * Kitten Deck" tunes that same deck in place rather than forking a copy of
+ * it — the dropdown still shows exactly the original three deck slots.
+ */
+export function loadDeckOverrides(): Record<string, DeckPreset> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const saved = localStorage.getItem(DECK_OVERRIDES_KEY);
+    return saved ? JSON.parse(saved) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveDeckOverrides(overrides: Record<string, DeckPreset>): void {
+  try {
+    localStorage.setItem(DECK_OVERRIDES_KEY, JSON.stringify(overrides));
+  } catch (e) {
+    console.error('Failed to save deck overrides', e);
+  }
+}
+
+export function isBuiltInDeckId(deckId: string): boolean {
+  return DEFAULT_DECK_PRESETS.some(d => d.id === deckId);
+}
+
+/**
+ * The full deck list as the rest of the app should see it: built-in decks
+ * with any saved edits applied on top, followed by the player's own custom
+ * decks. This is the single source of truth — the lobby dropdown, the deck
+ * collection browser, and match start (via getDeckPresetByNameOrId) all read
+ * through this so an edited deck behaves identically everywhere.
+ */
+export function getEffectiveDeckPresets(): DeckPreset[] {
+  const overrides = loadDeckOverrides();
+  const effectiveDefaults = DEFAULT_DECK_PRESETS.map(d => {
+    const override = overrides[d.id];
+    return override ? { ...override, id: d.id, isModifiedDefault: true } : d;
+  });
+  return [...effectiveDefaults, ...loadCustomDeckList()];
+}
+
+export function getDeckPresetByNameOrId(deckNameOrId?: string): DeckPreset {
+  const allDecks = getEffectiveDeckPresets();
+  if (!deckNameOrId) return allDecks[0];
 
   return (
     allDecks.find(d => d.name === deckNameOrId || d.id === deckNameOrId) ||
-    DEFAULT_DECK_PRESETS[0]
+    allDecks[0]
   );
 }
 

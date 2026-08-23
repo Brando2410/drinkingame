@@ -69,6 +69,8 @@ export interface DeckPreset {
   name: string;
   description: string;
   isCustom?: boolean;
+  /** Set only on the merged, in-memory view of an edited built-in deck — never persisted. */
+  isModifiedDefault?: boolean;
   cardCounts: Partial<Record<CardType, number>>;
   /**
    * Snapshot of the custom cards this deck includes. Denormalised on purpose:

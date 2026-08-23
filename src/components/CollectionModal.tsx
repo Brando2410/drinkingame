@@ -4,7 +4,12 @@ import { DEFAULT_DECK_PRESETS, CARD_TEMPLATES } from '../lib/cardDefinitions';
 import {
   BUILDABLE_CARD_TYPES,
   BOMB_CARD_TYPES,
-  getDeckTotals
+  getDeckTotals,
+  loadCustomDeckList,
+  saveCustomDeckList,
+  loadDeckOverrides,
+  saveDeckOverrides,
+  isBuiltInDeckId
 } from '../lib/deck';
 import {
   loadCustomCards,
@@ -14,7 +19,7 @@ import {
   CUSTOM_CARD_DESCRIPTION_MAX
 } from '../lib/customCards';
 import { DeckPreset, CardType, CustomCardDefinition, DeckCustomCardEntry } from '../types/game';
-import { X, Layers, Plus, Trash2, Check, Bomb, Sparkles, Pencil, ChevronDown } from 'lucide-react';
+import { X, Layers, Plus, Trash2, Check, Bomb, Sparkles, Pencil, ChevronDown, RotateCcw } from 'lucide-react';
 
 interface CollectionModalProps {
   lang: Language;
@@ -53,18 +58,21 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
   const t = translations[lang];
   const isITA = lang === 'ITA';
 
-  const [customDecks, setCustomDecks] = useState<DeckPreset[]>(() => {
-    try {
-      const saved = localStorage.getItem('bk_custom_decks');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [customDecks, setCustomDecks] = useState<DeckPreset[]>(() => loadCustomDeckList());
+  const [deckOverrides, setDeckOverrides] = useState<Record<string, DeckPreset>>(() => loadDeckOverrides());
 
   const [customCardLibrary, setCustomCardLibrary] = useState<CustomCardDefinition[]>(() => loadCustomCards());
 
-  const allDecks = [...DEFAULT_DECK_PRESETS, ...customDecks];
+  // Built-in decks with their saved edits applied, in the original three
+  // slots, followed by the player's own decks — same merged view the lobby
+  // and match start read.
+  const allDecks: DeckPreset[] = [
+    ...DEFAULT_DECK_PRESETS.map(d => {
+      const override = deckOverrides[d.id];
+      return override ? { ...override, id: d.id, isModifiedDefault: true } : d;
+    }),
+    ...customDecks
+  ];
   const [selectedDeckId, setSelectedDeckId] = useState<string>(allDecks[0]?.id || 'standard');
 
   const [view, setView] = useState<ViewMode>('browse');
@@ -84,7 +92,12 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
 
   const persistDecks = (decks: DeckPreset[]) => {
     setCustomDecks(decks);
-    localStorage.setItem('bk_custom_decks', JSON.stringify(decks));
+    saveCustomDeckList(decks);
+  };
+
+  const persistOverrides = (overrides: Record<string, DeckPreset>) => {
+    setDeckOverrides(overrides);
+    saveDeckOverrides(overrides);
   };
 
   const persistLibrary = (cards: CustomCardDefinition[]) => {
@@ -129,6 +142,8 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
   const handleSaveDeck = () => {
     if (!deckNameInput.trim()) return;
 
+    const isEditingBuiltIn = !!editingDeckId && isBuiltInDeckId(editingDeckId);
+
     // Snapshot the chosen custom cards into the deck so it keeps working even
     // if the library card is later edited or deleted.
     const customCards: DeckCustomCardEntry[] = customCardLibrary
@@ -136,7 +151,9 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
       .map(c => ({ ...c, count: customCounts[c.id] }));
 
     // Keep entries whose library card is gone but that this deck still uses.
-    const previous = editingDeckId ? customDecks.find(d => d.id === editingDeckId) : undefined;
+    const previous = editingDeckId
+      ? (isEditingBuiltIn ? deckOverrides[editingDeckId] : customDecks.find(d => d.id === editingDeckId))
+      : undefined;
     (previous?.customCards || []).forEach(entry => {
       const stillListed = customCards.some(c => c.id === entry.id);
       const inLibrary = customCardLibrary.some(c => c.id === entry.id);
@@ -146,21 +163,37 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
       }
     });
 
-    const deck: DeckPreset = {
-      id: editingDeckId || `custom_${Date.now()}`,
-      name: deckNameInput.trim(),
-      description: deckDescInput.trim() || (isITA ? 'Mazzo personalizzato creato dal giocatore.' : 'Custom deck created by player.'),
-      isCustom: true,
-      cardCounts: { ...cardCounts },
-      customCards
-    };
+    if (isEditingBuiltIn) {
+      // Editing one of the three built-in decks: tune it in place. Stored as
+      // an override keyed by its own id, never forked into a new deck slot.
+      const original = DEFAULT_DECK_PRESETS.find(d => d.id === editingDeckId);
+      const deck: DeckPreset = {
+        id: editingDeckId!,
+        name: deckNameInput.trim() || original?.name || editingDeckId!,
+        description: deckDescInput.trim() || original?.description || '',
+        cardCounts: { ...cardCounts },
+        customCards
+      };
+      persistOverrides({ ...deckOverrides, [editingDeckId!]: deck });
+      setSelectedDeckId(deck.id);
+    } else {
+      const deck: DeckPreset = {
+        id: editingDeckId || `custom_${Date.now()}`,
+        name: deckNameInput.trim(),
+        description: deckDescInput.trim() || (isITA ? 'Mazzo personalizzato creato dal giocatore.' : 'Custom deck created by player.'),
+        isCustom: true,
+        cardCounts: { ...cardCounts },
+        customCards
+      };
 
-    const updated = editingDeckId
-      ? customDecks.map(d => (d.id === editingDeckId ? deck : d))
-      : [...customDecks, deck];
+      const updated = editingDeckId
+        ? customDecks.map(d => (d.id === editingDeckId ? deck : d))
+        : [...customDecks, deck];
 
-    persistDecks(updated);
-    setSelectedDeckId(deck.id);
+      persistDecks(updated);
+      setSelectedDeckId(deck.id);
+    }
+
     setEditingDeckId(null);
     setDeckNameInput('');
     setDeckDescInput('');
@@ -173,6 +206,11 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
     if (selectedDeckId === deckId) {
       setSelectedDeckId(DEFAULT_DECK_PRESETS[0].id);
     }
+  };
+
+  const handleResetDefaultDeck = (deckId: string) => {
+    const { [deckId]: _removed, ...rest } = deckOverrides;
+    persistOverrides(rest);
   };
 
   const handleCreateCustomCard = () => {
@@ -508,7 +546,9 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
                 >
                   {allDecks.map(deck => (
                     <option key={deck.id} value={deck.id} className="bg-dark-900 text-slate-100 py-1">
-                      {deck.name} {deck.isCustom ? `(${isITA ? 'Personalizzato' : 'Custom'})` : ''}
+                      {deck.name} {deck.isCustom
+                        ? `(${isITA ? 'Personalizzato' : 'Custom'})`
+                        : deck.isModifiedDefault ? `(${isITA ? 'Modificato' : 'Modified'})` : ''}
                     </option>
                   ))}
                 </select>
@@ -543,6 +583,11 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
                           {isITA ? 'Personalizzato' : 'Custom'}
                         </span>
                       )}
+                      {selectedDeck.isModifiedDefault && (
+                        <span className="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0">
+                          {isITA ? 'Modificato' : 'Modified'}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 flex-wrap text-[10px] font-bold">
                       <span className="text-slate-400">{selectedTotals.playable} {isITA ? 'azione' : 'action'}</span>
@@ -559,23 +604,32 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
                       </span>
                     </div>
 
+                    <button
+                      onClick={() => openEditDeck(selectedDeck)}
+                      className="p-2 rounded-xl bg-brand-500/10 hover:bg-brand-500/20 text-brand-400 border border-brand-500/30 transition-colors"
+                      title={t.editDeck}
+                    >
+                      <Pencil size={16} />
+                    </button>
+
                     {selectedDeck.isCustom && (
-                      <>
-                        <button
-                          onClick={() => openEditDeck(selectedDeck)}
-                          className="p-2 rounded-xl bg-brand-500/10 hover:bg-brand-500/20 text-brand-400 border border-brand-500/30 transition-colors"
-                          title={t.editDeck}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCustomDeck(selectedDeck.id)}
-                          className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors"
-                          title="Delete Deck"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </>
+                      <button
+                        onClick={() => handleDeleteCustomDeck(selectedDeck.id)}
+                        className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors"
+                        title={isITA ? 'Elimina Mazzo' : 'Delete Deck'}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+
+                    {selectedDeck.isModifiedDefault && (
+                      <button
+                        onClick={() => handleResetDefaultDeck(selectedDeck.id)}
+                        className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition-colors"
+                        title={t.resetToDefault}
+                      >
+                        <RotateCcw size={16} />
+                      </button>
                     )}
                   </div>
                 </div>
